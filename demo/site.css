@@ -1,0 +1,15 @@
+/* Look of the pages follows dwg7/dorayaki docs/ (dark, warm accent). Colors and type only; no code copied. */
+:root { color-scheme: dark; font: 14px/1.5 system-ui, sans-serif; }
+html, body { margin: 0; height: 100%; color: #eef0ea; background: #141917; }
+header { padding: 8px 14px; border-bottom: 1px solid #ffffff1c; background: radial-gradient(ellipse at 80% 0%, #5a432655 0, transparent 50%), #141917; }
+header p { margin: 3px 0; color: #cfd5cd; }
+header b { color: #f0c27f; }
+header .credit { font-size: 12px; color: #98a39a; }
+a { color: #f0c27f; }
+code { color: #eab969; }
+select, button { font: inherit; color: #eef0ea; background: #ffffff0a; border: 1px solid #ffffff33; border-radius: 6px; padding: 1px 6px; }
+button { cursor: pointer; }
+button:hover { background: #ffffff1a; }
+.label { position: absolute; z-index: 2; top: 6px; left: 6px; background: #141917cc; color: #eef0ea; padding: 2px 8px; border-radius: 6px; border: 1px solid #ffffff22; }
+.pane { position: relative; }
+.pane > div { position: absolute; inset: 0; }

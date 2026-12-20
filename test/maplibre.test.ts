@@ -5,13 +5,13 @@ import { open } from "@equat/reader";
 import { addEquatBundle, equatArchiveOptions } from "@equat/maplibre";
 import { nodeFileSource } from "../packages/reader/src/node.js";
 
-const fx = path.resolve(__dirname, "../fixtures/osm-mlt-face10");
+const fx = path.resolve(__dirname, "../fixtures/osm-mlt-tahiti");
 const toClose: { close(): Promise<void> }[] = [];
 afterAll(async () => { await Promise.all(toClose.map((c) => c.close())); });
 
 describe("@equat/maplibre", () => {
   it("makes `index` and `readTile` for the plugin's EqualTilesArchive", async () => {
-    const ar = await open(path.join(fx, "osm-mlt-face10.equat"));
+    const ar = await open(path.join(fx, "osm-mlt-tahiti.equat"));
     toClose.push(ar);
     const o = equatArchiveOptions(ar);
     expect(o.index).toMatchObject({ format: "mlt", minOrder: 4, maxOrder: 12, extent: 4096 });
@@ -29,7 +29,7 @@ describe("@equat/maplibre", () => {
   });
 
   it("addEquatBundle gives the archive to the protocol under a name", async () => {
-    const ar = await open(path.join(fx, "osm-mlt-face10.equat"));
+    const ar = await open(path.join(fx, "osm-mlt-tahiti.equat"));
     toClose.push(ar);
     const added: any[] = [];
     class Fake { constructor(public name: string, public opts: any) {} }

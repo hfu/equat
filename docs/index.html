@@ -5,14 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>equat demo: one .equat file and the 12-file form, side by side</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="site.css">
 <style>
-  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, sans-serif; }
-  header { padding: 6px 10px; border-bottom: 1px solid #ccc; }
-  header p { margin: 2px 0; }
-  .maps { display: flex; height: calc(100% - 92px); }
-  .pane { position: relative; flex: 1; border-left: 1px solid #888; }
-  .pane > div { position: absolute; inset: 0; }
-  .label { position: absolute; z-index: 2; top: 6px; left: 6px; background: #fffc; padding: 2px 6px; border-radius: 3px; }
+  .pane { flex: 1; border-left: 1px solid #ffffff33; }
+  .maps { display: flex; height: calc(100% - 118px); }
 </style>
 </head>
 <body>
@@ -22,7 +18,7 @@
   <button onclick="compare()">Compare canvases</button></p>
   <p id="info">loading…</p>
   <p>Result: <code id="result">-</code></p>
-  <p style="font-size:12px">Data: © OpenStreetMap contributors (ODbL), baked by Kenji Yoshida. Drawn with maplibre-gl-equaltiles (MIT, yuiseki) and MapLibre GL JS.</p>
+  <p class="credit">Data: © OpenStreetMap contributors (ODbL), baked by Kenji Yoshida. Drawn with maplibre-gl-equaltiles (MIT, yuiseki) and MapLibre GL JS.</p>
 </header>
 <div class="maps">
   <div class="pane"><span class="label">12 files</span><div id="left"></div></div>

@@ -4,6 +4,7 @@ import { Protocol } from "../.cache/maplibre-gl-equaltiles/src/protocol.ts";
 import { EqualTilesArchive } from "../.cache/maplibre-gl-equaltiles/src/archive.ts";
 import { open } from "@equat/reader";
 import { addEquatBundle } from "@equat/maplibre";
+import { setGridLatitude } from "./authalic.ts";
 
 const here = (p: string) => new URL(p, location.href).href;
 const info = document.getElementById("info")!;
@@ -27,11 +28,23 @@ const style: ML.StyleSpecification = {
 async function main() {
   const protocol = new Protocol({ workers: 0, prefetch: false });
   maplibregl.addProtocol("equaltiles", protocol.tile);
-  const archive = await open(here("data/sapporo-station.equat"));
+  // Data is read from Source Cooperative (CORS and Range work there). The copy under docs/data/ is a fallback
+  // for the migration period. `?file=` takes a file name under data/ or a full URL.
+  const SOURCE_COOP = "https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat";
+  const wanted = new URLSearchParams(location.search).get("file");
+  const url = wanted ? (/^https?:/.test(wanted) ? wanted : here(`data/${wanted}`)) : SOURCE_COOP;
+  let archive;
+  try { archive = await open(url); } catch (e) {
+    if (wanted) throw e;
+    console.warn("Source Cooperative not reachable, using the local copy", e);
+    archive = await open(here("data/sapporo-station.equat"));
+  }
+  // The plugin assumes geodetic; this switches its latitude <-> z steps to the file's `lat` (see authalic.ts).
+  setGridLatitude(archive.latitude as "authalic" | "geodetic" | undefined);
   const warnings = addEquatBundle(protocol, EqualTilesArchive, "sapporo", archive);
   const m: any = archive.getMetadata();
   const h = archive.header;
-  info.textContent = `${m.name}: ${h.numAddressedTiles} tiles, orders ${h.minOrder}..${h.maxOrder}, latitude ${archive.latitude}, ${m.format}` + (warnings.length ? `, WARNINGS: ${warnings.join("; ")}` : "");
+  info.textContent = `${m.name} (from ${new URL(url, location.href).host}): ${h.numAddressedTiles} tiles, orders ${h.minOrder}..${h.maxOrder}, latitude ${archive.latitude}, ${m.format}` + (warnings.length ? `, WARNINGS: ${warnings.join("; ")}` : "");
   const map = new maplibregl.Map({ container: "map", style, center: [141.3507, 43.0687], zoom: 15.2, attributionControl: { compact: true, customAttribution: "国土地理院最適化ベクトルタイルを加工した bvmap-koicha(dwg7)" } });
   document.getElementById("projection")!.addEventListener("change", (e) => map.setProjection({ type: (e.target as HTMLSelectElement).value as "mercator" | "globe" }));
   (window as any).map = map;

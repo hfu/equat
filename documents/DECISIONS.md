@@ -90,7 +90,7 @@
 ### D5. fixture
 - 取得元: https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm-mlt の `face10.pmtiles`(3,133,070 バイト、
   8,991 タイル、Norder 4–12)と `index.json`。2026-12-20 に取得。
-- `fixtures/osm-mlt-face10/bundle/index.json` は元の index.json から **face10 の項目だけを残した**もの
+- `fixtures/osm-mlt-tahiti/bundle/index.json` は元の index.json から **face10 の項目だけを残した**もの
   (faces を1件、tiles/bytes をそれに合わせて修正)。それ以外のキーは元のまま。
 - データは © OpenStreetMap contributors(ODbL)。`fixtures/ATTRIBUTION.md` に書いた。コードと文書の CC0 は fixtures のデータには及ばない。
 - `tiles.tsv` は元の face10.pmtiles から equat と独立に作った全タイルの SHA-256 一覧(`manifestOfDir`)。
@@ -176,3 +176,20 @@
 - **アップロード済み(2026-12-20、hfu の承認後)**: `fixtures/sapporo/sapporo-station.equat`(2,178,967 B、`lat: "geodetic"`)を
   `s3://smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat`(https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat)に置いた。
   宛先は事前に一覧で空を確認。出所明示(国土地理院タイル由来の再配布条件)はメタデータの `attribution` に入っている。キー名は `lat` に統一(dorayaki の `latitude` は別表記)。
+
+## D14 デモに authalic 対応を足す(2026-12-20)
+- **方式**: プラグイン(maplibre-gl-equaltiles, commit 24e2fcc)の `.cache/` は変えない。`scripts/build-docs.mjs` の esbuild プラグインが、ビルド時にソースの**写し**へ小さなパッチを当て、
+  緯度と z の変換(`vendor/healpix.ts` の `hpxLatToZ` / `hpxZToLat`、`projected.ts` の z→Mercator の 2 か所)を `demo/authalic.ts` に通す。各パッチは「ちょうど 1 回一致」を確かめ、外れたらビルドが失敗する(プラグインを更新した時に気づける)。
+  `lat` は `setGridLatitude(archive.latitude)` で与える(欠けていれば geodetic)。ページ内で 1 つだけ(A と G を同じページで混ぜない)。
+- **dorayaki 方式との違い**: 境界の関数 `lonLatToXYF` / `xyfToLonLat` を包むだけでは足りなかった。プラグインは z を `sin(測地緯度)` とみなして Mercator へ直接変換する経路(`faceToMercator`、`projectTile` 内の展開済みコード)を持つため、
+  そこも直さないと authalic の札幌は 0 地物のままだった(試した結果)。変換は自作の `Healpix`(`packages/bake/src/healpix.ts`)を使う。
+- **確認**: authalic の札幌(`--lat authalic`、132 タイル)がブラウザで描かれる(地物 1,035、位置は geodetic 版と同じ範囲)。Tahiti(Kenji さんの fixture、authalic)も `lat` を反映して描き、12 ファイルと .equat の画素は一致(差 0)。`test/authalic.test.ts` を追加。
+  プラグインは頂点ごとに `latOf`(反復)を呼ぶので authalic は遅くなりうる(最小のデモを優先して未最適化)。
+- **hfu の指示(2026-12-20)**: (1) サイトの見た目は dwg7/dorayaki の `docs/` に合わせる。`demo/site.css` に色と文字だけを写した(コードは写さない)。
+  (2) `.equat` は段階的に Source Cooperative から読む。札幌ページは既定で Source Cooperative(CORS と Range は確認済み)から読み、取れなければ `docs/data/` の写しにもどる。
+  `docs/data/` の `.equat` は**移行期間の後に削除**する。**2026-12-27 以降に削除**(hfu 指示: 1 週間後)。Tahiti の fixture は移行の対象外にするか、Source Cooperative に上げてからにする(hfu に確認中)。Tahiti の fixture は Source Cooperative にまだ無いので、上げるかどうかを hfu に確認してから切り替える。
+- キー名は `lat` で統一(dorayaki の `latitude` とは別。reader は別名を受けない)。
+- **fixture の名前(hfu 指示、2026-12-20)**: `.equat` は面を内蔵する形式なので、`face10` を名前に入れると混乱する。`osm-mlt-face10` を `osm-mlt-tahiti` に改名した(ディレクトリも)。
+  12 ファイル形式の `bundle/face10.pmtiles` は、面ごとのファイルなので名前のまま。
+- **アップロード済み(2026-12-20、hfu の承認後)**: `fixtures/osm-mlt-tahiti/osm-mlt-tahiti.equat`(3,129,350 B、`lat: "authalic"`、出所は OSM ODbL をメタデータの `attribution` に記載)を
+  `s3://smartmaps/foil4gr1/equat/tahiti/osm-mlt-tahiti.equat`(https://data.source.coop/smartmaps/foil4gr1/equat/tahiti/osm-mlt-tahiti.equat)に置いた。宛先は事前に空を確認。Tahiti デモの右側(.equat)はここから読む(取れなければ `docs/data/` の写し)。

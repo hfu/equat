@@ -1,0 +1,30 @@
+{
+  "made": "2026-12-16T13:31:11.292Z",
+  "lat": "authalic",
+  "source": "OpenStreetMap・© OpenStreetMap contributors・ODbL",
+  "attribution": "OpenStreetMap・© OpenStreetMap contributors・ODbL",
+  "layers": [
+    "earth",
+    "landuse",
+    "water",
+    "roads"
+  ],
+  "levels": {
+    "step": 2,
+    "zoomOffset": 1
+  },
+  "format": "mlt",
+  "minOrder": 4,
+  "maxOrder": 12,
+  "extent": 4096,
+  "faces": [
+    {
+      "face": 10,
+      "file": "face10.pmtiles",
+      "tiles": 8991,
+      "bytes": 3133070
+    }
+  ],
+  "tiles": 8991,
+  "bytes": 3133070
+}

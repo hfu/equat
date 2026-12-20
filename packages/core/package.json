@@ -1,0 +1,14 @@
+{
+  "name": "@equat/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "CC0-1.0",
+  
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "dependencies": {
+    "pmtiles": "^4.5.0"
+  }
+}

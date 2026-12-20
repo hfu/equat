@@ -1,0 +1,16 @@
+{
+  "name": "@equat/writer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "CC0-1.0",
+  "bin": { "equat": "dist/cli.js" },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "dependencies": {
+    "@equat/core": "*",
+    "@equat/reader": "*",
+    "pmtiles": "^4.5.0"
+  }
+}

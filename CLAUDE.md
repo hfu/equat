@@ -1,0 +1,43 @@
+# CLAUDE.md: hfu/equat 作業規則
+
+## 目的と立場
+- EqualTiles(Kenji Yoshida さんの仕様)の1束を、PMTiles v3 の構造を受け継ぐ単一ファイル `.equat` にまとめる**提案のための実験**。
+  README の冒頭にそう書く。独立仕様のようには書かない。誇張や他プロジェクトの批判を書かない。
+- このリポジトリの**外**(他人の repo の issue/PR/コメント、SNS、メール、npm 公開)には何も出さない。
+  必要なら下書きを `documents/notes/` に置き、hfu に判断を任せる。
+- 仕様の本文と食い違ったら EqualTiles SPEC を優先し、`documents/DECISIONS.md` に書く。
+
+## 規約
+- 仕様が正本: `documents/SPEC.md` を先に直し、コードは仕様に従う。
+- 言語: README と SPEC は英語(Simple English)。DECISIONS と notes は日本語可。TypeScript のみ。
+- ライセンス: CC0-1.0(コードも文書も)。`fixtures/` のデータは ODbL のまま(`fixtures/ATTRIBUTION.md`)。
+  - EqualTiles SPEC(CC BY 4.0)の文章は写さない。章番号つきで参照する。
+  - EqualTiles の `lib/healpix.ts`(MIT)、healpy / HEALPix C++(GPL)のコードは写さない。式は論文と SPEC から自分で書く。
+  - bvmapet の tools/ から移す場合は、他者のコード(ortho-earth 等)が無いことを確認し、元のファイルとコミットを DECISIONS に記録する。
+  - 他人のコードを写しそうになったら止まって DECISIONS に書き、hfu に聞く。
+- 名前に「PMTiles」を入れない。謝辞は README と SPEC に置く。
+- git の author は `18297+hfu@users.noreply.github.com`。ブランチで作業し PR を出す。**マージは hfu**。
+- npm 公開、GitHub Pages の有効化、リリース作成は hfu の確認後。
+- 大きなデータは入れない(fixtures は数 MB)。
+- 計画は主張として扱い、動く前に実際の状態を確かめる。迷ったら DECISIONS に選択肢を書いて hfu に聞く。
+
+## 構成
+`packages/core`(ヘッダ・TileID・ディレクトリ)、`packages/writer`(CLI)、`packages/reader`、`fixtures/`、`test/`、`documents/`。
+`packages/maplibre`(薄い接続層)、`demo/`(デモのソース)、`docs/`(ビルド済みデモ。`npm run docs` で作る)。bake は段階3。
+
+## 開発
+```bash
+npm install && npm run build && npm test
+```
+試験は vitest(`@equat/*` は `vitest.config.ts` の alias で src を直接読む)。CLI は `npm run build` 後に `packages/writer/dist/cli.js`。
+
+## 進み具合
+- [x] 段階1: 仕様 0.1 草案、core、writer(pack/unpack/verify/show)、reader、fixtures(2026-12-20)
+  - 合格条件 1(往復でタイル一致)、2(reader が pmtiles.js と同じバイト列)、3(TileID の境目)、4(PMTiles reader が Wrong magic number)を試験で確認。
+  - 未了の小項目: bounds の自動計算(D3)、リーフ境界を面に合わせる(D4)
+- [x] 段階2: MapLibre GL JS での表示(2026-12-20)。`packages/maplibre/`、`docs/` のデモ(`npm run docs`、`node scripts/serve.mjs docs`)。
+  Mercator と globe で .equat と12ファイル形式のキャンバスが画素単位で一致(D9)。GitHub Pages は未有効化(hfu の確認待ち)。
+- [x] 段階2.5(hfu 指示): pack/unpack/verify を一時ファイルによる逐次処理にした(D10)。tippecanoe・go-pmtiles のソースを確認済み。
+  RSS は旧版より小さいが一定ではない(4.2M タイルで 238 MB)。3,100万タイル級は未測定。
+- [ ] 段階3: Web Mercator PMTiles からの bake
+- [ ] 段階4: 測定と提案の準備

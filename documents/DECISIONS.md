@@ -193,3 +193,6 @@
   12 ファイル形式の `bundle/face10.pmtiles` は、面ごとのファイルなので名前のまま。
 - **アップロード済み(2026-12-20、hfu の承認後)**: `fixtures/osm-mlt-tahiti/osm-mlt-tahiti.equat`(3,129,350 B、`lat: "authalic"`、出所は OSM ODbL をメタデータの `attribution` に記載)を
   `s3://smartmaps/foil4gr1/equat/tahiti/osm-mlt-tahiti.equat`(https://data.source.coop/smartmaps/foil4gr1/equat/tahiti/osm-mlt-tahiti.equat)に置いた。宛先は事前に空を確認。Tahiti デモの右側(.equat)はここから読む(取れなければ `docs/data/` の写し)。
+- **アップロード済み(2026-12-20、hfu の承認後)**: authalic 版の札幌(2,102,481 B、132 タイル、`lat: "authalic"`、bake-verify 合格)を
+  `s3://smartmaps/foil4gr1/equat/sapporo/authalic-2026-12-20.equat`(https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/authalic-2026-12-20.equat)に置いた。宛先は事前に存在しないことを確認。
+  geodetic 版(`geodetic-2026-12-20.equat`)と範囲・order は同じ。A と G は混ぜない(名前と `lat` の両方で区別)。デモは `?file=<URL>` でこれを開ける(札幌ページは既定では geodetic 版)。

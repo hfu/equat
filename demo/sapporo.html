@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>equat demo: a baked .equat file (Sapporo station area)</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<style>
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, sans-serif; }
+  header { padding: 6px 10px; border-bottom: 1px solid #ccc; }
+  header p { margin: 2px 0; }
+  .maps { height: calc(100% - 78px); }
+  .pane { position: relative; height: 100%; }
+  .pane > div { position: absolute; inset: 0; }
+  .label { position: absolute; z-index: 2; top: 6px; left: 6px; background: #fffc; padding: 2px 6px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <p><b>equat</b>: an experiment, input for the EqualTiles spec (Kenji Yoshida). This page draws one <code>.equat</code> file made by <code>equat bake</code> from Web Mercator tiles (bvmap-koicha, orders 11&ndash;14, MLT).
+  Projection: <select id="projection"><option>mercator</option><option>globe</option></select>
+  <a href="index.html">Tahiti: .equat and 12 files side by side</a></p>
+  <p id="info">loading…</p>
+  <p style="font-size:12px">Data: 国土地理院最適化ベクトルタイルを加工した bvmap-koicha(dwg7). Drawn with maplibre-gl-equaltiles (MIT, yuiseki) and MapLibre GL JS.</p>
+</header>
+<div class="maps"><div class="pane"><div id="map"></div></div></div>
+<script type="module" src="sapporo.js"></script>
+</body>
+</html>

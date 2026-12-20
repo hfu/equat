@@ -187,5 +187,5 @@
   プラグインは頂点ごとに `latOf`(反復)を呼ぶので authalic は遅くなりうる(最小のデモを優先して未最適化)。
 - **hfu の指示(2026-12-20)**: (1) サイトの見た目は dwg7/dorayaki の `docs/` に合わせる。`demo/site.css` に色と文字だけを写した(コードは写さない)。
   (2) `.equat` は段階的に Source Cooperative から読む。札幌ページは既定で Source Cooperative(CORS と Range は確認済み)から読み、取れなければ `docs/data/` の写しにもどる。
-  `docs/data/` の `.equat` は**移行期間の後に削除**する。時期は未定(hfu に確認)。Tahiti の fixture は Source Cooperative にまだ無いので、上げるかどうかを hfu に確認してから切り替える。
+  `docs/data/` の `.equat` は**移行期間の後に削除**する。**2026-12-27 以降に削除**(hfu 指示: 1 週間後)。Tahiti の fixture は移行の対象外にするか、Source Cooperative に上げてからにする(hfu に確認中)。Tahiti の fixture は Source Cooperative にまだ無いので、上げるかどうかを hfu に確認してから切り替える。
 - キー名は `lat` で統一(dorayaki の `latitude` とは別。reader は別名を受けない)。

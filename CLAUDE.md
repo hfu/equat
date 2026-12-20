@@ -45,4 +45,4 @@ npm install && npm run build && npm test
   ディレクトリは本体の 0.26%、Z 順は Hilbert より +0.6%、初回表示の差は触る面が多いほど大きい。利点は取り回しで、大きさや速さではない。
 - [x] 札幌デモ(2026-12-20): `docs/sapporo.html`。D13(プラグインは `lat` を無視するので、デモは geodetic で焼いた)。
 - 方針(hfu): まず最小限のデモを作り、最適化はそれから。`.equat` の置き場は Source Cooperative(アップロードは hfu のログイン後にエージェントが、実行前に確認して)。
-- [x] authalic 対応(2026-12-20): ビルド時にプラグインの写しへパッチ(D14)。サイトの見た目は dorayaki に合わせる。`.equat` は段階的に Source Cooperative から読み、`docs/data/` の写しは移行期間後に削除(hfu 指示、時期は未定)。
+- [x] authalic 対応(2026-12-20): ビルド時にプラグインの写しへパッチ(D14)。サイトの見た目は dorayaki に合わせる。`.equat` は段階的に Source Cooperative から読み、`docs/data/` の写しは移行期間後に削除(hfu 指示、削除は 2026-12-27 以降)。

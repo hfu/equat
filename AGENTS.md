@@ -32,6 +32,6 @@ node packages/writer/dist/cli.js   # pack, unpack, verify, show, bake, bake-veri
 
 ## Known limits (see DECISIONS)
 - The pinned maplibre-gl-equaltiles ignores `lat` and reads tiles as geodetic (D13). The demos patch a copy of it at build time (`scripts/build-docs.mjs`, `demo/authalic.ts`, D14), so call `setGridLatitude(archive.latitude)` before drawing. One mode per page.
-- Site look follows dwg7/dorayaki `docs/` (`demo/site.css`). Demo data moves to Source Cooperative step by step; the copies in `docs/data/` are deleted after the migration period (D14).
+- Site look follows dwg7/dorayaki `docs/` (`demo/site.css`). Demo data moves to Source Cooperative step by step; the copies in `docs/data/` are deleted on or after 2026-12-27 (D14), once the demos read from Source Cooperative.
 - `bake` keeps all source tiles of one order in memory; `pack` memory is not constant (D10, D11).
 - Features that cross a face edge keep only the part on the face of the first vertex.

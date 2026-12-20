@@ -159,3 +159,17 @@
 - 面をまたぐ重複排除、実際の待ち時間、リーフの局所性の細かい比較、他の束(海が多い・order が深い)は未測定。
 - 提案文の下書きは `documents/notes/proposal-to-kenji.md`(英語)。**送るのは hfu**。外部には何も出していない。
 - 再構築ツールのため `@equat/writer` から `DirBuilder` を公開した(内部用。API として約束はしない)。
+
+### D13. 札幌のデモと、プラグインの緯度の扱い
+- `docs/sapporo.html`: 札幌駅周辺の bake 結果(`fixtures/sapporo/sapporo-station.equat`、133 タイル、2.2 MB、order 11–14、MLT)を 1 枚の地図で表示する。
+  `npm run docs` で作る。レイヤーは WA・RvrCL・StrctArea・BldA・RailCL・RdCL だけの最小のスタイル(目視で道路・建物・線路・川が正しい位置に出ることを確認)。
+- **発見**: 固定したコミット(24e2fcc)の maplibre-gl-equaltiles は `lat` を見ず、**測地緯度として扱う**(ソースに authalic の処理がない)。
+  authalic で焼いたファイルをそのプラグインで引くと、約 14 km ずれたセルを引いて**空白になる**(最初のデモがそうなった)。
+  そのためデモ用の札幌は `--lat geodetic` で焼き、メタデータにも `lat: "geodetic"` と書いている(嘘は書かない)。
+  Kenji さんの fixture(authalic)は、12 ファイル形式と .equat の両方を同じプラグインで描くので画素は一致するが、**地理的には最大 約 14 km ずれて描かれている可能性が高い**(未検証)。
+  現行 SPEC は authalic が既定なので、プラグイン側の対応を待つか、プラグインへの変更案を `documents/notes/` に下書きする(直接 issue/PR は出さない)。
+- 出典の表記を `fixtures/ATTRIBUTION.md` に追加。元の国土地理院タイルの利用条件は、再配布の前に hfu が確認する。
+- **公開先(hfu の方針、2026-12-20)**: `.equat` ファイルは Source Cooperative に置く。hfu が `source-coop login` をし、アップロードはエージェントが行う分担。
+  ログインと認証情報にはエージェントは触れない。アップロードの直前に「何を・どこへ」を示して確認を取ってから実行する(外部への操作のため)。
+  hfu は `smartmaps/foil4gr1` に上げる方針も述べたが、それが何か(リポジトリか、Source Cooperative のプロダクトか)は**未確認**。確認するまで何も上げない。
+  別のセッション(dorayaki)も同時に上げているとのことなので、同じ場所への重ね書きにならないよう、実行前に宛先を確認する。

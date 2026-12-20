@@ -14,10 +14,12 @@ fs.copyFileSync(path.join(fx, "osm-mlt-face10.equat"), path.join(docs, "data/osm
 for (const f of ["index.json", "face10.pmtiles"]) fs.copyFileSync(path.join(fx, "bundle", f), path.join(docs, "data/bundle", f));
 fs.copyFileSync(path.join(root, "fixtures/ATTRIBUTION.md"), path.join(docs, "data/ATTRIBUTION.md"));
 fs.copyFileSync(path.join(root, "demo/index.html"), path.join(docs, "index.html"));
+fs.copyFileSync(path.join(root, "demo/sapporo.html"), path.join(docs, "sapporo.html"));
+fs.copyFileSync(path.join(root, "fixtures/sapporo/sapporo-station.equat"), path.join(docs, "data/sapporo-station.equat"));
 
 await build({
-  entryPoints: [path.join(root, "demo/main.ts")],
-  outfile: path.join(docs, "demo.js"),
+  entryPoints: { demo: path.join(root, "demo/main.ts"), sapporo: path.join(root, "demo/sapporo.ts") },
+  outdir: docs,
   bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true, legalComments: "none",
   alias: { "@equat/reader": src("reader"), "@equat/core": src("core"), "@equat/maplibre": src("maplibre") },
   external: ["node:*", "maplibre-gl"],

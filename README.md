@@ -24,7 +24,9 @@ It is not a separate standard, and everything here may change.
 - `@equat/bake`: `equat bake` makes a `.equat` file of MLT tiles from Web Mercator vector tiles (a PMTiles file or a `{z}/{x}/{y}` URL; MVT or MLT),
   at Order = Z - 2. Features cut at source tile edges are stitched first. `equat bake-verify` checks the result (see D11).
 
-Not yet: measurements and the proposal text. `pack`, `unpack` and `verify` use temp files and an external sort, so memory use grows slowly with bundle size (see `documents/DECISIONS.md`, D10). Options: `--tmp-dir`, `--memory <MiB>`.
+- `docs/sapporo.html`: a baked `.equat` (Sapporo station area, 133 tiles, 2.2 MB) drawn on one map.
+
+Measurements are in `documents/notes/stage4-measurements.md`. A draft note for Kenji Yoshida is in `documents/notes/proposal-to-kenji.md` (not sent). `pack`, `unpack` and `verify` use temp files and an external sort, so memory use grows slowly with bundle size (see `documents/DECISIONS.md`, D10). Options: `--tmp-dir`, `--memory <MiB>`.
 
 ## Use
 

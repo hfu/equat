@@ -5,6 +5,7 @@ import { Protocol } from "../.cache/maplibre-gl-equaltiles/src/protocol.ts";
 import { EqualTilesArchive } from "../.cache/maplibre-gl-equaltiles/src/archive.ts";
 import { open } from "@equat/reader";
 import { addEquatBundle } from "@equat/maplibre";
+import { setGridLatitude } from "./authalic.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
 const here = (p: string) => new URL(p, location.href).href;
@@ -33,6 +34,7 @@ async function main() {
 
   // Right: one .equat file. Left: the 12-file form (index.json + face10.pmtiles).
   const archive = await open(here("data/osm-mlt-face10.equat"));
+  setGridLatitude(archive.latitude as "authalic" | "geodetic" | undefined); // both panes use the file's `lat`
   const warnings = addEquatBundle(protocol, EqualTilesArchive, "equat-demo", archive);
   const bundleUrl = here("data/bundle");
 

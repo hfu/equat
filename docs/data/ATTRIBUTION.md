@@ -12,3 +12,9 @@
 
 The CC0-1.0 dedication of this repository covers the code and the documents only.
 The data in this directory keeps its own license (ODbL).
+
+## fixtures/sapporo/
+
+`sapporo-station.equat` was made by `equat bake` from bvmap-koicha (dwg7), which is processed from the vector tiles
+of the Geospatial Information Authority of Japan (国土地理院最適化ベクトルタイル). Credit: 国土地理院最適化ベクトルタイルを加工した bvmap-koicha(dwg7).
+Check the terms of the source tiles before reusing the data. The CC0 of the code and documents does not cover this data.

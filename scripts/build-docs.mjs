@@ -15,7 +15,37 @@ for (const f of ["index.json", "face10.pmtiles"]) fs.copyFileSync(path.join(fx, 
 fs.copyFileSync(path.join(root, "fixtures/ATTRIBUTION.md"), path.join(docs, "data/ATTRIBUTION.md"));
 fs.copyFileSync(path.join(root, "demo/index.html"), path.join(docs, "index.html"));
 fs.copyFileSync(path.join(root, "demo/sapporo.html"), path.join(docs, "sapporo.html"));
+fs.copyFileSync(path.join(root, "demo/site.css"), path.join(docs, "site.css"));
 fs.copyFileSync(path.join(root, "fixtures/sapporo/sapporo-station.equat"), path.join(docs, "data/sapporo-station.equat"));
+
+// maplibre-gl-equaltiles takes z as sin(geodetic latitude). Patch a copy of its source at build time
+// (.cache/ is not touched) so that latitude <-> z goes through demo/authalic.ts. Each patch must match once.
+const shim = JSON.stringify(path.join(root, "demo/authalic.ts"));
+const patches = {
+  "vendor/healpix.ts": [
+    [/export const hpxLatToZ = [^\n]*\n/, `import { gridLatToZ, gridZToLat } from ${shim};\nexport const hpxLatToZ = gridLatToZ;\n`],
+    [/export const hpxZToLat = [^\n]*\n/, `export const hpxZToLat = gridZToLat;\n`]
+  ],
+  "projected.ts": [
+    [/(import \{ xyfToLoc, type HpxCell \} from "\.\/vendor\/healpix\.js";\n)/, `$1import { gridZToGeodeticZ } from ${shim};\n`],
+    [/const z = zphi\[0\] > S_MAX \? S_MAX : zphi\[0\] < -S_MAX \? -S_MAX : zphi\[0\];/, `const zg = gridZToGeodeticZ(zphi[0]);\n  const z = zg > S_MAX ? S_MAX : zg < -S_MAX ? -S_MAX : zg;`],
+    [/const zc = z > S_MAX \? S_MAX : z < -S_MAX \? -S_MAX : z;/, `const zg = gridZToGeodeticZ(z);\n      const zc = zg > S_MAX ? S_MAX : zg < -S_MAX ? -S_MAX : zg;`]
+  ]
+};
+const authalicPatch = {
+  name: "authalic-patch",
+  setup(b) {
+    b.onLoad({ filter: /maplibre-gl-equaltiles[\\/]src[\\/](vendor[\\/]healpix|projected)\.ts$/ }, (a) => {
+      const key = a.path.endsWith("projected.ts") ? "projected.ts" : "vendor/healpix.ts";
+      let text = fs.readFileSync(a.path, "utf8");
+      for (const [re, to] of patches[key]) {
+        if ((text.match(new RegExp(re.source, "g")) ?? []).length !== 1) throw new Error(`authalic patch does not match once: ${key} ${re}`);
+        text = text.replace(re, to);
+      }
+      return { contents: text, loader: "ts", resolveDir: path.dirname(a.path) };
+    });
+  }
+};
 
 await build({
   entryPoints: { demo: path.join(root, "demo/main.ts"), sapporo: path.join(root, "demo/sapporo.ts") },
@@ -24,7 +54,7 @@ await build({
   alias: { "@equat/reader": src("reader"), "@equat/core": src("core"), "@equat/maplibre": src("maplibre") },
   external: ["node:*", "maplibre-gl"],
   logLevel: "info",
-  plugins: [{ name: "maplibre-external", setup(b) { b.onResolve({ filter: /^maplibre-gl$/ }, () => ({ path: "./vendor/maplibre-gl.mjs", external: true })); } }]
+  plugins: [authalicPatch, { name: "maplibre-external", setup(b) { b.onResolve({ filter: /^maplibre-gl$/ }, () => ({ path: "./vendor/maplibre-gl.mjs", external: true })); } }]
 });
 
 const ml = path.join(root, "node_modules/maplibre-gl");

@@ -28,17 +28,10 @@ const style: ML.StyleSpecification = {
 async function main() {
   const protocol = new Protocol({ workers: 0, prefetch: false });
   maplibregl.addProtocol("equaltiles", protocol.tile);
-  // Data is read from Source Cooperative (CORS and Range work there). The copy under docs/data/ is a fallback
-  // for the migration period. `?file=` takes a file name under data/ or a full URL.
+  // Data is read from Source Cooperative (D14). `?file=` takes another URL, for example the authalic file.
   const SOURCE_COOP = "https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat";
-  const wanted = new URLSearchParams(location.search).get("file");
-  const url = wanted ? (/^https?:/.test(wanted) ? wanted : here(`data/${wanted}`)) : SOURCE_COOP;
-  let archive;
-  try { archive = await open(url); } catch (e) {
-    if (wanted) throw e;
-    console.warn("Source Cooperative not reachable, using the local copy", e);
-    archive = await open(here("data/sapporo-station.equat"));
-  }
+  const url = new URLSearchParams(location.search).get("file") ?? SOURCE_COOP;
+  const archive = await open(new URL(url, location.href).href);
   // The plugin assumes geodetic; this switches its latitude <-> z steps to the file's `lat` (see authalic.ts).
   setGridLatitude(archive.latitude as "authalic" | "geodetic" | undefined);
   const warnings = addEquatBundle(protocol, EqualTilesArchive, "sapporo", archive);

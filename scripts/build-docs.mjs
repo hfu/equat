@@ -10,13 +10,11 @@ fs.mkdirSync(path.join(docs, "data/bundle"), { recursive: true });
 fs.mkdirSync(path.join(docs, "vendor"), { recursive: true });
 
 const fx = path.join(root, "fixtures/osm-mlt-tahiti");
-fs.copyFileSync(path.join(fx, "osm-mlt-tahiti.equat"), path.join(docs, "data/osm-mlt-tahiti.equat"));
 for (const f of ["index.json", "face10.pmtiles"]) fs.copyFileSync(path.join(fx, "bundle", f), path.join(docs, "data/bundle", f));
 fs.copyFileSync(path.join(root, "fixtures/ATTRIBUTION.md"), path.join(docs, "data/ATTRIBUTION.md"));
 fs.copyFileSync(path.join(root, "demo/index.html"), path.join(docs, "index.html"));
 fs.copyFileSync(path.join(root, "demo/sapporo.html"), path.join(docs, "sapporo.html"));
 fs.copyFileSync(path.join(root, "demo/site.css"), path.join(docs, "site.css"));
-fs.copyFileSync(path.join(root, "fixtures/sapporo/sapporo-station.equat"), path.join(docs, "data/sapporo-station.equat"));
 
 // maplibre-gl-equaltiles takes z as sin(geodetic latitude). Patch a copy of its source at build time
 // (.cache/ is not touched) so that latitude <-> z goes through demo/authalic.ts. Each patch must match once.

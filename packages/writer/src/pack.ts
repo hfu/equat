@@ -119,20 +119,66 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
     if (!count) throw new Error("no tiles");
     const minOrder = tileIdToFaceIxIy(firstId).order, maxOrder = tileIdToFaceIxIy(lastId).order;
 
+    const res = await writeEquat({
+      orderFile, count, dir: tmp, memory, faceMask, tileType, tileCompression, minOrder, maxOrder,
+      read: (src, off, len) => files.get(src)!.read(files.get(src)!.header.tileDataOffset + off, len),
+      meta: { ...baseMeta, ...index, ...(vectorLayers ? { vector_layers: [...vectorLayers.values()] } : {}) },
+      output: opts.output, internalCompression: ic, bbox: opts.bbox, dedupe: opts.dedupe,
+      maxRootBytes: opts.maxRootBytes, leafSize: opts.leafSize, inMemoryEntries: opts.inMemoryEntries, log
+    });
+    return res;
+  } finally {
+    for (const f of files.values()) await f.close();
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
+}
+
+export interface WriteEquatParams {
+  /** sorted tile records (see tilepack.ts), `count` of them */
+  orderFile: string;
+  count: number;
+  /** work directory for temp files (must exist) */
+  dir: string;
+  memory: number;
+  faceMask: number;
+  tileType: number;
+  tileCompression: number;
+  minOrder: number;
+  maxOrder: number;
+  read: (src: number, offset: number, length: number) => Promise<Uint8Array>;
+  /** becomes the metadata JSON; `equaltiles` is added, `healpix` removed */
+  meta: Record<string, any>;
+  output: string;
+  internalCompression?: number;
+  bbox?: [number, number, number, number];
+  dedupe?: boolean;
+  maxRootBytes?: number;
+  leafSize?: number;
+  inMemoryEntries?: number;
+  log?: (s: string) => void;
+}
+
+/** Steps 3 and 4 of pack: store the tiles once each, build the directories, write the .equat file. */
+export async function writeEquat(o: WriteEquatParams): Promise<PackResult> {
+  const log = o.log ?? (() => {});
+  const ic = o.internalCompression ?? Compression.Gzip;
+  const { orderFile, count, memory, faceMask, tileType, tileCompression, minOrder, maxOrder } = o;
+  const tmp = o.dir;
+  const index = o.meta;
+  const opts = { output: o.output, bbox: o.bbox, dedupe: o.dedupe, maxRootBytes: o.maxRootBytes, leafSize: o.leafSize, inMemoryEntries: o.inMemoryEntries };
     // 3. store the tiles once each, build the directories
     const packed = await packTiles({
       orderFile, count, dir: tmp, memory,
       dedupe: opts.dedupe === false ? "none" : "content",
       compress: (b) => compressSync(b, ic), decompress: (b) => decompressSync(b, ic),
-      read: (src, off, len) => files.get(src)!.read(files.get(src)!.header.tileDataOffset + off, len),
+      read: o.read,
       maxRootBytes: opts.maxRootBytes ?? ROOT_AREA - HEADER_LENGTH,
       leafSize: opts.leafSize, inMemoryEntries: opts.inMemoryEntries
     });
 
     // 4. metadata, header, output
-    const meta: Record<string, any> = { ...baseMeta, ...index, equaltiles: { spec: "0.1", extent: index.extent ?? 4096, tileY: "up" } };
+    const meta: Record<string, any> = { ...index, equaltiles: { spec: "0.1", extent: index.extent ?? 4096, tileY: "up" } };
     delete meta.healpix;
-    if (vectorLayers) meta.vector_layers = [...vectorLayers.values()];
     meta.minOrder ??= minOrder;
     meta.maxOrder ??= maxOrder;
     const metaBytes = compressSync(new TextEncoder().encode(JSON.stringify(meta)), ic);
@@ -160,8 +206,4 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
     const bytes = dataOffset + packed.dataLength;
     log(`wrote ${opts.output}: ${packed.numTiles} tiles, ${packed.numEntries} entries, ${packed.numContents} contents, ${packed.numLeaves} leaves, ${bytes} bytes`);
     return { tiles: packed.numTiles, entries: packed.numEntries, contents: packed.numContents, leaves: packed.numLeaves, bytes };
-  } finally {
-    for (const f of files.values()) await f.close();
-    await fs.rm(tmp, { recursive: true, force: true });
-  }
 }

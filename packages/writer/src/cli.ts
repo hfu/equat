@@ -10,6 +10,7 @@ const USAGE = `equat: EqualTiles Package tool (experimental)
   equat unpack <file.equat> -o <dir> [--tmp-dir <dir>] [--memory <MiB>]
   equat verify <file.equat> [--against <bundle-dir>] [--manifest <tiles.tsv>]
   equat show   <file.equat|url> [--hashes]
+  equat bake / bake-verify: see packages/bake (run \`equat bake\` for the options)
 `;
 
 function parse(argv: string[]): { pos: string[]; opt: Record<string, string | true> } {
@@ -31,6 +32,11 @@ async function main(): Promise<number> {
   const [cmd, ...rest] = process.argv.slice(2);
   const { pos, opt } = parse(rest);
   const log = (s: string) => console.error(s);
+  if (cmd === "bake" || cmd === "bake-verify") {
+    const mod = "@equat/bake";
+    const { bakeMain } = (await import(mod)) as { bakeMain(c: string, a: string[]): Promise<number> };
+    return bakeMain(cmd, rest);
+  }
   switch (cmd) {
     case "pack": {
       if (!pos[0] || typeof opt.o !== "string") break;

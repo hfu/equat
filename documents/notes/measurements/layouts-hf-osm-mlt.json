@@ -1,0 +1,33 @@
+{
+ "H": {
+  "tiles": 31127447,
+  "entries": 30869650,
+  "runs": 172271,
+  "longest": 2391,
+  "dataBytes": 19977054498,
+  "rootBytes": 4920,
+  "leafBytes": 51179725,
+  "leaves": 992,
+  "directoryBytes": 51184645
+ },
+ "Z": {
+  "tiles": 31127447,
+  "entries": 30989873,
+  "runs": 107403,
+  "longest": 1975,
+  "dataBytes": 19977054498,
+  "rootBytes": 4947,
+  "leafBytes": 51501439,
+  "leaves": 996,
+  "directoryBytes": 51506386
+ }
+}
+{
+ "twelveFiles": {
+  "rootBytes": 41450,
+  "leafBytes": 52720010,
+  "entries": 30869650,
+  "contents": 30397771,
+  "dataBytes": 19977054498
+ }
+}

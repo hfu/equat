@@ -1,0 +1,53 @@
+import { bake } from "./bake.js";
+import { verifyBake } from "./verify.js";
+import type { BBox } from "./healpix.js";
+
+export const BAKE_USAGE = `  equat bake <source> -o <file.equat> --bbox w,s,e,n[;w,s,e,n] --orders 11-14
+             [--z-offset 2] [--source-format mvt|mlt] [--lat authalic|geodetic] [--extent 4096]
+             [--concurrency 6] [--cache <dir>] [--write-empty] [--stats <stats.json>]
+             [--error-layer BldA] [--attribution <text>] [--tmp-dir <dir>] [--memory <MiB>]
+             <source> is a PMTiles file or URL, or a template such as https://host/{z}/{x}/{y}
+  equat bake-verify <file.equat> [--bbox ...] [--stats <stats.json>] [--require-all]
+`;
+
+const VALUE = ["o", "bbox", "orders", "z-offset", "source-format", "lat", "ellipsoid", "extent", "concurrency", "cache", "stats", "error-layer", "attribution", "tmp-dir", "memory", "name"];
+
+function parse(argv: string[]) {
+  const pos: string[] = [], opt: Record<string, string | true> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "-o") opt.o = argv[++i]!;
+    else if (a.startsWith("--")) opt[a.slice(2)] = VALUE.includes(a.slice(2)) ? argv[++i]! : true;
+    else pos.push(a);
+  }
+  return { pos, opt };
+}
+const boxes = (s: string): BBox[] => s.split(";").map((b) => b.split(",").map(Number) as BBox);
+function orders(s: string): number[] {
+  return s.split(",").flatMap((p) => { const m = /^(\d+)-(\d+)$/.exec(p); return m ? Array.from({ length: +m[2]! - +m[1]! + 1 }, (_, i) => +m[1]! + i) : [Number(p)]; });
+}
+
+/** Runs `bake` or `bake-verify`. Returns the exit code. */
+export async function bakeMain(cmd: string, args: string[]): Promise<number> {
+  const { pos, opt } = parse(args);
+  const log = (s: string) => console.error(s);
+  const str = (k: string) => (typeof opt[k] === "string" ? (opt[k] as string) : undefined);
+  if (cmd === "bake") {
+    if (!pos[0] || !str("o") || !str("bbox") || !str("orders")) { console.error(BAKE_USAGE); return 2; }
+    await bake({
+      source: pos[0], output: str("o")!, bboxes: boxes(str("bbox")!), orders: orders(str("orders")!),
+      zOffset: str("z-offset") ? Number(str("z-offset")) : undefined,
+      sourceFormat: str("source-format") as "mvt" | "mlt" | undefined,
+      lat: str("lat") as "authalic" | "geodetic" | undefined, ellipsoid: str("ellipsoid") as "WGS84" | "GRS80" | undefined,
+      extent: str("extent") ? Number(str("extent")) : undefined,
+      concurrency: str("concurrency") ? Number(str("concurrency")) : undefined,
+      cacheDir: str("cache"), tmpDir: str("tmp-dir"), memory: str("memory") ? Number(str("memory")) * 1048576 : undefined,
+      writeEmpty: !!opt["write-empty"], statsPath: str("stats"), errorLayer: str("error-layer"), attribution: str("attribution"), name: str("name"), log
+    });
+    return 0;
+  }
+  if (!pos[0]) { console.error(BAKE_USAGE); return 2; }
+  const r = await verifyBake(pos[0], { bboxes: str("bbox") ? boxes(str("bbox")!) : undefined, statsPath: str("stats"), allowEmpty: opt["require-all"] ? false : undefined });
+  for (const l of r.lines) console.log(l);
+  return r.ok ? 0 : 1;
+}

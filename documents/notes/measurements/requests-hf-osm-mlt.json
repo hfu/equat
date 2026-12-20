@@ -1,0 +1,80 @@
+[
+ {
+  "view": "Tahiti (inside the fixture area), 0.1 deg, order 10",
+  "cells": 8,
+  "faces": 1,
+  "tiles": 8,
+  "tilesTwelveFiles": 8,
+  "leaves12": 0,
+  "leavesOne": 1,
+  "requests12": 10,
+  "requestsOne": 10,
+  "beforeFirstTile12": 2,
+  "beforeFirstTileOne": 2
+ },
+ {
+  "view": "Sapporo, 0.3 deg, order 10",
+  "cells": 24,
+  "faces": 1,
+  "tiles": 23,
+  "tilesTwelveFiles": 23,
+  "leaves12": 1,
+  "leavesOne": 1,
+  "requests12": 26,
+  "requestsOne": 25,
+  "beforeFirstTile12": 3,
+  "beforeFirstTileOne": 2
+ },
+ {
+  "view": "Paris, 1 deg, order 8",
+  "cells": 26,
+  "faces": 1,
+  "tiles": 26,
+  "tilesTwelveFiles": 26,
+  "leaves12": 1,
+  "leavesOne": 1,
+  "requests12": 29,
+  "requestsOne": 28,
+  "beforeFirstTile12": 3,
+  "beforeFirstTileOne": 2
+ },
+ {
+  "view": "Face corner (lon 0, lat 41.8), 2 deg, order 8",
+  "cells": 75,
+  "faces": 3,
+  "tiles": 75,
+  "tilesTwelveFiles": 75,
+  "leaves12": 3,
+  "leavesOne": 3,
+  "requests12": 82,
+  "requestsOne": 79,
+  "beforeFirstTile12": 7,
+  "beforeFirstTileOne": 4
+ },
+ {
+  "view": "Europe, 40 x 25 deg, order 6",
+  "cells": 888,
+  "faces": 3,
+  "tiles": 719,
+  "tilesTwelveFiles": 719,
+  "leaves12": 3,
+  "leavesOne": 1,
+  "requests12": 726,
+  "requestsOne": 721,
+  "beforeFirstTile12": 7,
+  "beforeFirstTileOne": 2
+ },
+ {
+  "view": "World, order 4",
+  "cells": 3072,
+  "faces": 12,
+  "tiles": 1480,
+  "tilesTwelveFiles": 1480,
+  "leaves12": 11,
+  "leavesOne": 1,
+  "requests12": 1504,
+  "requestsOne": 1482,
+  "beforeFirstTile12": 24,
+  "beforeFirstTileOne": 2
+ }
+]

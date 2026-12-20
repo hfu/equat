@@ -1,0 +1,171 @@
+/**
+ * Cell assignment: geometry in lon/lat -> pieces in the extent grid of each HEALPix cell it touches.
+ *
+ * The feature is cut in face coordinates (where cell edges are straight lines), after its edges are
+ * densified in lon/lat so that no segment is longer than about 1/4 of a cell. The face is the face of the
+ * first vertex. Cells outside that face are not made: that part of a feature is dropped (known limit).
+ */
+import ClipperLib from "clipper-lib";
+import type { Healpix } from "./healpix.js";
+
+export type LL = [number, number];
+export interface LLGeom { type: "polygon" | "line" | "point"; coords: LL[][] }
+export interface CellPiece { npix: number; type: "polygon" | "line" | "point"; parts: [number, number][][] }
+export interface AssignStats { faceCrossing: number }
+
+const normLon = (lon: number) => (((lon + 180) % 360) + 360) % 360 - 180;
+
+export function densify(part: LL[], closed: boolean, maxStepDeg: number): LL[] {
+  const out: LL[] = [];
+  const n = part.length;
+  const lim = closed ? n : n - 1;
+  for (let i = 0; i < lim; i++) {
+    const a = part[i]!, b = part[(i + 1) % n]!;
+    out.push(a);
+    const dLon = normLon(b[0] - a[0]), dLat = b[1] - a[1];
+    const steps = Math.ceil(Math.hypot(dLon, dLat) / maxStepDeg);
+    for (let k = 1; k < steps; k++) out.push([a[0] + (dLon * k) / steps, a[1] + (dLat * k) / steps]);
+  }
+  if (!closed && n) out.push(part[n - 1]!);
+  return out;
+}
+
+/** Liang-Barsky chains on float coordinates. */
+function clipLineF(pts: [number, number][], x0: number, y0: number, x1: number, y1: number): [number, number][][] {
+  const pieces: [number, number][][] = [];
+  let cur: [number, number][] = [];
+  const flush = () => { if (cur.length >= 2) pieces.push(cur); cur = []; };
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, ay] = pts[i]!, [bx, by] = pts[i + 1]!;
+    const dx = bx - ax, dy = by - ay;
+    let t0 = 0, t1 = 1;
+    const clip = (p: number, q: number) => {
+      if (p === 0) return q >= 0;
+      const t = q / p;
+      if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+      else { if (t < t0) return false; if (t < t1) t1 = t; }
+      return true;
+    };
+    if (clip(-dx, ax - x0) && clip(dx, x1 - ax) && clip(-dy, ay - y0) && clip(dy, y1 - ay)) {
+      const p1: [number, number] = [ax + t1 * dx, ay + t1 * dy];
+      if (cur.length && t0 === 0) cur.push(p1);
+      else { flush(); cur = [[ax + t0 * dx, ay + t0 * dy], p1]; }
+      if (t1 < 1) flush();
+    } else flush();
+  }
+  flush();
+  return pieces;
+}
+
+function quantize(part: [number, number][], ix: number, iy: number, n: number, extent: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [x, y] of part) {
+    const qx = Math.round((x * n - ix) * extent), qy = Math.round((y * n - iy) * extent);
+    const last = out[out.length - 1];
+    if (!last || last[0] !== qx || last[1] !== qy) out.push([qx, qy]);
+  }
+  return out;
+}
+
+const signed2 = (r: [number, number][]): number => {
+  let a = 0;
+  for (let i = 0; i < r.length; i++) { const p = r[i]!, q = r[(i + 1) % r.length]!; a += p[0] * q[1] - q[0] * p[1]; }
+  return a;
+};
+
+function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, step: number, st: AssignStats): CellPiece[] {
+  const n = 2 ** order;
+  const first = g.coords.find((r) => r.length >= 3);
+  if (!first) return [];
+  const face = hp.lonLatToXYF(first[0]![0], first[0]![1]).face;
+  const scale = n * extent;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const paths: { X: number; Y: number }[][] = [];
+  for (const ring of g.coords) {
+    if (ring.length < 3) continue;
+    paths.push(densify(ring, true, step).map(([lon, lat]) => {
+      const [x, y] = hp.toFaceXY(face, lon, lat);
+      const X = Math.round(x * scale), Y = Math.round(y * scale);
+      if (X < minX) minX = X; if (X > maxX) maxX = X; if (Y < minY) minY = Y; if (Y > maxY) maxY = Y;
+      return { X, Y };
+    }));
+  }
+  if (minX < 0 || minY < 0 || maxX > scale || maxY > scale) st.faceCrossing++;
+  const ix0 = Math.max(0, Math.floor(minX / extent)), iy0 = Math.max(0, Math.floor(minY / extent));
+  const ix1 = Math.min(n, Math.ceil(maxX / extent)), iy1 = Math.min(n, Math.ceil(maxY / extent));
+  const results: CellPiece[] = [];
+  const { Clipper, ClipType, PolyFillType, PolyTree, PolyType } = ClipperLib;
+  const inOneCell = ix1 - ix0 <= 1 && iy1 - iy0 <= 1;
+  for (let ix = ix0; ix < ix1; ix++) for (let iy = iy0; iy < iy1; iy++) {
+    const x0 = ix * extent, y0 = iy * extent;
+    let rings: [number, number][][];
+    if (inOneCell && minX >= x0 && maxX <= x0 + extent && minY >= y0 && maxY <= y0 + extent) {
+      // the first ring of a stitched feature is its outer ring, the rest are holes
+      rings = paths.map((p, i) => {
+        const r: [number, number][] = [];
+        for (const { X, Y } of p) {
+          const l = r[r.length - 1];
+          if (!l || l[0] !== X - x0 || l[1] !== Y - y0) r.push([X - x0, Y - y0]);
+        }
+        if (r.length > 1 && r[0]![0] === r[r.length - 1]![0] && r[0]![1] === r[r.length - 1]![1]) r.pop();
+        return (signed2(r) > 0) === (i === 0) ? r : r.reverse();
+      });
+    } else {
+      const rect = [{ X: x0, Y: y0 }, { X: x0 + extent, Y: y0 }, { X: x0 + extent, Y: y0 + extent }, { X: x0, Y: y0 + extent }];
+      const c = new Clipper(Clipper.ioStrictlySimple);
+      if (!c.AddPaths(paths, PolyType.ptSubject, true)) continue;
+      c.AddPath(rect, PolyType.ptClip, true);
+      const tree = new PolyTree();
+      c.Execute(ClipType.ctIntersection, tree, PolyFillType.pftEvenOdd, PolyFillType.pftNonZero);
+      rings = [];
+      for (const { outer, holes } of ClipperLib.JS.PolyTreeToExPolygons(tree) as { outer: { X: number; Y: number }[]; holes: { X: number; Y: number }[][] }[]) {
+        for (const [i, path] of [outer, ...holes].entries()) {
+          rings.push(path.map(({ X, Y }) => [X - x0, Y - y0] as [number, number]));
+          const r = rings[rings.length - 1]!;
+          // outer rings positive, holes negative, as the first ring of each group says
+          if ((signed2(r) > 0) !== (i === 0)) r.reverse();
+        }
+      }
+    }
+    const kept = rings.filter((r) => r.length >= 3 && signed2(r) !== 0);
+    if (kept.length) results.push({ npix: hp.nestOf(order, face, ix, iy), type: "polygon", parts: kept });
+  }
+  return results;
+}
+
+export function assignToCells(hp: Healpix, g: LLGeom, order: number, extent: number, st: AssignStats): CellPiece[] {
+  const n = 2 ** order;
+  const step = 90 / n / 4;
+  if (g.type === "polygon") return assignPolygon(hp, g, order, extent, step, st);
+  const res = new Map<number, [number, number][][]>();
+  const add = (npix: number, part: [number, number][]) => {
+    if (!res.has(npix)) res.set(npix, []);
+    res.get(npix)!.push(part);
+  };
+  if (g.type === "point") {
+    for (const part of g.coords) for (const [lon, lat] of part) {
+      const { face, x, y } = hp.lonLatToXYF(lon, lat);
+      const ix = Math.min(n - 1, Math.floor(x * n)), iy = Math.min(n - 1, Math.floor(y * n));
+      const q = quantize([[x, y]], ix, iy, n, extent);
+      if (q.length) add(hp.nestOf(order, face, ix, iy), q);
+    }
+  } else {
+    for (const part of g.coords) {
+      if (part.length < 2) continue;
+      const face = hp.lonLatToXYF(part[0]![0], part[0]![1]).face;
+      const xy = densify(part, false, step).map(([lon, lat]) => hp.toFaceXY(face, lon, lat));
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const [x, y] of xy) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+      if (minX < 0 || minY < 0 || maxX >= 1 || maxY >= 1) st.faceCrossing++;
+      const ix0 = Math.max(0, Math.floor(minX * n)), ix1 = Math.min(n - 1, Math.floor(maxX * n));
+      const iy0 = Math.max(0, Math.floor(minY * n)), iy1 = Math.min(n - 1, Math.floor(maxY * n));
+      for (let ix = ix0; ix <= ix1; ix++) for (let iy = iy0; iy <= iy1; iy++) {
+        for (const piece of clipLineF(xy, ix / n, iy / n, (ix + 1) / n, (iy + 1) / n)) {
+          const q = quantize(piece, ix, iy, n, extent);
+          if (q.length >= 2) add(hp.nestOf(order, face, ix, iy), q);
+        }
+      }
+    }
+  }
+  return [...res].map(([npix, parts]) => ({ npix, type: g.type, parts }));
+}

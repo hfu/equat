@@ -1,0 +1,17 @@
+{
+  "name": "equat-monorepo",
+  "private": true,
+  "type": "module",
+  "license": "CC0-1.0",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "build": "tsc -b packages/core packages/reader packages/writer",
+    "typecheck": "tsc -b packages/core packages/reader packages/writer",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
+}

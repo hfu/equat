@@ -33,12 +33,8 @@ async function main() {
   maplibregl.addProtocol("equaltiles", protocol.tile);
 
   // Right: one .equat file. Left: the 12-file form (index.json + face10.pmtiles).
-  // The .equat is read from Source Cooperative; the copy in docs/data/ is the fallback for the migration period (D14).
-  let archive;
-  try { archive = await open("https://data.source.coop/smartmaps/foil4gr1/equat/tahiti/osm-mlt-tahiti.equat"); } catch (e) {
-    console.warn("Source Cooperative not reachable, using the local copy", e);
-    archive = await open(here("data/osm-mlt-tahiti.equat"));
-  }
+  // The .equat is read from Source Cooperative (D14).
+  const archive = await open("https://data.source.coop/smartmaps/foil4gr1/equat/tahiti/osm-mlt-tahiti.equat");
   setGridLatitude(archive.latitude as "authalic" | "geodetic" | undefined); // both panes use the file's `lat`
   const warnings = addEquatBundle(protocol, EqualTilesArchive, "equat-demo", archive);
   const bundleUrl = here("data/bundle");

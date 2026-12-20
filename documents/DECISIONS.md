@@ -196,3 +196,5 @@
 - **アップロード済み(2026-12-20、hfu の承認後)**: authalic 版の札幌(2,102,481 B、132 タイル、`lat: "authalic"`、bake-verify 合格)を
   `s3://smartmaps/foil4gr1/equat/sapporo/authalic-2026-12-20.equat`(https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/authalic-2026-12-20.equat)に置いた。宛先は事前に存在しないことを確認。
   geodetic 版(`geodetic-2026-12-20.equat`)と範囲・order は同じ。A と G は混ぜない(名前と `lat` の両方で区別)。デモは `?file=<URL>` でこれを開ける(札幌ページは既定では geodetic 版)。
+- **`docs/data/` の `.equat` を削除(2026-12-20、hfu 指示)**: 予定(2026-12-27 以降)を前倒しした。公開先の 2 ファイルが写しとバイト単位で同じことを確かめてから、
+  写しと、写しにもどるフォールバックを外した。Source Cooperative が取れないとき、デモは読み込みエラーを表示する。`fixtures/` の `.equat` は試験で使うので残す。

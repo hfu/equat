@@ -142,6 +142,9 @@ Recommended:
 - `replaces`, `covers`, `zUnit` with the meaning they have in ET SPEC.
 - `faces`, `tiles`, `bytes` of `index.json`. These are reference values; the header is the truth.
 
+- `coverage`: `{ "bboxes": [[w, s, e, n], ...], "emptyCellsWritten": false }`. Written by `bake`: the boxes (degrees) that were baked. Cells
+  inside them that have no tile are empty, not missing, unless the producer says otherwise.
+
 Optional:
 
 - The covered area as an IVOA MOC string (key to be decided; not specified in 0.1).

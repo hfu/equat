@@ -1,0 +1,1004 @@
+{
+  "equatBake": 1,
+  "source": "https://stars.optgeo.org/bvmap-koicha/{z}/{x}/{y}",
+  "sourceFormat": "mlt",
+  "lat": "geodetic",
+  "ellipsoid": "WGS84",
+  "extent": 4096,
+  "jobs": {
+    "11": {
+      "sourceZoom": 13,
+      "sourceExtent": 8192,
+      "fetch": {
+        "candidateTiles": 55,
+        "prunedTiles": 0,
+        "requestedTiles": 55,
+        "nonEmptyTiles": 55,
+        "requests": 55,
+        "cacheHits": 0,
+        "emptyResponses": 0,
+        "networkBytes": 3199751,
+        "ms": 1725
+      },
+      "jobMs": 4524,
+      "targetCells": 20,
+      "bakedTiles": 20,
+      "emptyCells": 0,
+      "emptyTilesWritten": 0,
+      "sourceFeatures": 211376,
+      "cutErrors": 0,
+      "faceCrossingFeatures": 0,
+      "decodedCopies": 220774,
+      "coreFragments": 212730,
+      "bufferOnlyCopies": 8044,
+      "seamEdgesBefore": 1601,
+      "seamEdgesAfter": 174,
+      "stitch": {
+        "cancelledSeamEdges": 713,
+        "bridgeCancelled": 62,
+        "failedGroups": 0,
+        "failedFragments": 0,
+        "orphanHoles": 0,
+        "joinedPolygons": 475,
+        "lineMerges": 6271,
+        "joinedLines": 5161,
+        "dedupedLineParts": 12,
+        "unmatchedLineEnds": 2060,
+        "dedupedPoints": 11,
+        "uncancelledSeamInternal": 23,
+        "uncancelledSeamRangeEdge": 151,
+        "failedSamples": []
+      },
+      "layerStats": {
+        "WA": {
+          "polyFragments": 2772,
+          "seamBefore": 690,
+          "seamAfter": 97,
+          "joinedPolygons": 248,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "AdmArea": {
+          "polyFragments": 230,
+          "seamBefore": 468,
+          "seamAfter": 51,
+          "joinedPolygons": 50,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "Anno": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "Cntr": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 29144,
+          "joinedLines": 2106
+        },
+        "Cstline": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 42,
+          "joinedLines": 3
+        },
+        "RdCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 136449,
+          "joinedLines": 2423
+        },
+        "TpgphArea": {
+          "polyFragments": 45,
+          "seamBefore": 4,
+          "seamAfter": 2,
+          "joinedPolygons": 1,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "AdmBdry": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 984,
+          "joinedLines": 72
+        },
+        "BldA": {
+          "polyFragments": 4188,
+          "seamBefore": 439,
+          "seamAfter": 24,
+          "joinedPolygons": 176,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "RvrCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 14858,
+          "joinedLines": 377
+        },
+        "SpcfArea": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 2058,
+          "joinedLines": 63
+        },
+        "WStrL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 75,
+          "joinedLines": 1
+        },
+        "PwrTrnsmL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 695,
+          "joinedLines": 60
+        },
+        "RailCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 872,
+          "joinedLines": 56
+        },
+        "TpgphLine": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 610,
+          "joinedLines": 0
+        },
+        "WStrA": {
+          "polyFragments": 1,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "StrctArea": {
+          "polyFragments": 2,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "StrctLine": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 8,
+          "joinedLines": 0
+        }
+      },
+      "sizeRaw": {
+        "min": 93378,
+        "median": 243688,
+        "p90": 320980,
+        "p99": 324484,
+        "max": 324484,
+        "total": 4736511
+      },
+      "sizeGzip": {
+        "median": 44230,
+        "max": 106386,
+        "total": 996372
+      },
+      "over512KB": 0,
+      "layers": [
+        "WA",
+        "AdmArea",
+        "Anno",
+        "Cntr",
+        "Cstline",
+        "RdCL",
+        "TpgphArea",
+        "AdmBdry",
+        "BldA",
+        "RvrCL",
+        "SpcfArea",
+        "WStrL",
+        "PwrTrnsmL",
+        "RailCL",
+        "TpgphLine",
+        "WStrA",
+        "StrctArea",
+        "StrctLine"
+      ]
+    },
+    "12": {
+      "sourceZoom": 14,
+      "sourceExtent": 8192,
+      "fetch": {
+        "candidateTiles": 108,
+        "prunedTiles": 0,
+        "requestedTiles": 108,
+        "nonEmptyTiles": 108,
+        "requests": 108,
+        "cacheHits": 30,
+        "emptyResponses": 0,
+        "networkBytes": 2724518,
+        "ms": 3003
+      },
+      "jobMs": 5652,
+      "targetCells": 57,
+      "bakedTiles": 57,
+      "emptyCells": 0,
+      "emptyTilesWritten": 0,
+      "sourceFeatures": 192408,
+      "cutErrors": 0,
+      "faceCrossingFeatures": 0,
+      "decodedCopies": 202353,
+      "coreFragments": 194664,
+      "bufferOnlyCopies": 7689,
+      "seamEdgesBefore": 2510,
+      "seamEdgesAfter": 230,
+      "stitch": {
+        "cancelledSeamEdges": 1144,
+        "bridgeCancelled": 82,
+        "failedGroups": 0,
+        "failedFragments": 0,
+        "orphanHoles": 0,
+        "joinedPolygons": 704,
+        "lineMerges": 7340,
+        "joinedLines": 6457,
+        "dedupedLineParts": 3,
+        "unmatchedLineEnds": 2045,
+        "dedupedPoints": 3,
+        "uncancelledSeamInternal": 64,
+        "uncancelledSeamRangeEdge": 166,
+        "failedSamples": []
+      },
+      "layerStats": {
+        "AdmArea": {
+          "polyFragments": 272,
+          "seamBefore": 706,
+          "seamAfter": 67,
+          "joinedPolygons": 31,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "AdmBdry": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 648,
+          "joinedLines": 79
+        },
+        "Anno": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "BldA": {
+          "polyFragments": 8664,
+          "seamBefore": 1120,
+          "seamAfter": 89,
+          "joinedPolygons": 446,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "Cntr": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 11202,
+          "joinedLines": 1323
+        },
+        "RdCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 126373,
+          "joinedLines": 4348
+        },
+        "RvrCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 4924,
+          "joinedLines": 236
+        },
+        "TpgphLine": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 33621,
+          "joinedLines": 259
+        },
+        "WA": {
+          "polyFragments": 1535,
+          "seamBefore": 684,
+          "seamAfter": 74,
+          "joinedPolygons": 227,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "SpcfArea": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 1367,
+          "joinedLines": 78
+        },
+        "WStrL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 20,
+          "joinedLines": 1
+        },
+        "PwrTrnsmL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 444,
+          "joinedLines": 52
+        },
+        "RailCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 715,
+          "joinedLines": 81
+        },
+        "StrctLine": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 8,
+          "joinedLines": 0
+        },
+        "StrctArea": {
+          "polyFragments": 2,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        }
+      },
+      "sizeRaw": {
+        "min": 29509,
+        "median": 87238,
+        "p90": 99796,
+        "p99": 111923,
+        "max": 111923,
+        "total": 4640596
+      },
+      "sizeGzip": {
+        "median": 20791,
+        "max": 38458,
+        "total": 1211539
+      },
+      "over512KB": 0,
+      "layers": [
+        "AdmArea",
+        "AdmBdry",
+        "Anno",
+        "BldA",
+        "Cntr",
+        "RdCL",
+        "RvrCL",
+        "TpgphLine",
+        "WA",
+        "SpcfArea",
+        "WStrL",
+        "PwrTrnsmL",
+        "RailCL",
+        "StrctLine",
+        "StrctArea"
+      ]
+    },
+    "13": {
+      "sourceZoom": 15,
+      "sourceExtent": 8192,
+      "fetch": {
+        "candidateTiles": 253,
+        "prunedTiles": 0,
+        "requestedTiles": 253,
+        "nonEmptyTiles": 253,
+        "requests": 219,
+        "cacheHits": 118,
+        "emptyResponses": 0,
+        "networkBytes": 7707009,
+        "ms": 3775
+      },
+      "jobMs": 12271,
+      "targetCells": 189,
+      "bakedTiles": 189,
+      "emptyCells": 0,
+      "emptyTilesWritten": 0,
+      "sourceFeatures": 536369,
+      "cutErrors": 0,
+      "faceCrossingFeatures": 0,
+      "decodedCopies": 570265,
+      "coreFragments": 547497,
+      "bufferOnlyCopies": 22768,
+      "seamEdgesBefore": 22430,
+      "seamEdgesAfter": 1571,
+      "stitch": {
+        "cancelledSeamEdges": 10502,
+        "bridgeCancelled": 427,
+        "failedGroups": 1,
+        "failedFragments": 2,
+        "orphanHoles": 0,
+        "joinedPolygons": 9278,
+        "lineMerges": 19546,
+        "joinedLines": 14463,
+        "dedupedLineParts": 3,
+        "unmatchedLineEnds": 6315,
+        "dedupedPoints": 0,
+        "uncancelledSeamInternal": 571,
+        "uncancelledSeamRangeEdge": 999,
+        "failedSamples": [
+          {
+            "layer": "WA",
+            "props": {
+              "vt_code": 5200
+            },
+            "fragments": 2,
+            "reason": "walk"
+          }
+        ]
+      },
+      "layerStats": {
+        "AdmArea": {
+          "polyFragments": 412,
+          "seamBefore": 1306,
+          "seamAfter": 83,
+          "joinedPolygons": 12,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "Anno": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "BldA": {
+          "polyFragments": 368351,
+          "seamBefore": 20494,
+          "seamAfter": 1384,
+          "joinedPolygons": 9075,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "RdCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 87639,
+          "joinedLines": 5290
+        },
+        "RdEdg": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 69734,
+          "joinedLines": 6355
+        },
+        "RvrCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 1581,
+          "joinedLines": 116
+        },
+        "TpgphLine": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 14141,
+          "joinedLines": 220
+        },
+        "WA": {
+          "polyFragments": 868,
+          "seamBefore": 630,
+          "seamAfter": 104,
+          "joinedPolygons": 191,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "WL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 2540,
+          "joinedLines": 391
+        },
+        "WStrL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 1008,
+          "joinedLines": 19
+        },
+        "Cntr": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 7261,
+          "joinedLines": 1356
+        },
+        "RdCompt": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 2533,
+          "joinedLines": 187
+        },
+        "SpcfArea": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 1003,
+          "joinedLines": 102
+        },
+        "PwrTrnsmL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 314,
+          "joinedLines": 52
+        },
+        "RailCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 633,
+          "joinedLines": 94
+        },
+        "RailTrCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 1823,
+          "joinedLines": 199
+        },
+        "AdmBdry": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 415,
+          "joinedLines": 82
+        },
+        "StrctArea": {
+          "polyFragments": 78,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "WRltLine": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "StrctLine": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 8,
+          "joinedLines": 0
+        }
+      },
+      "sizeRaw": {
+        "min": 13135,
+        "median": 68796,
+        "p90": 89608,
+        "p99": 106920,
+        "max": 108889,
+        "total": 12288697
+      },
+      "sizeGzip": {
+        "median": 39243,
+        "max": 61722,
+        "total": 6966008
+      },
+      "over512KB": 0,
+      "layers": [
+        "AdmArea",
+        "Anno",
+        "BldA",
+        "RdCL",
+        "RdEdg",
+        "RvrCL",
+        "TpgphLine",
+        "WA",
+        "WL",
+        "WStrL",
+        "Cntr",
+        "RdCompt",
+        "SpcfArea",
+        "RailCL",
+        "RailTrCL",
+        "PwrTrnsmL",
+        "AdmBdry",
+        "StrctArea",
+        "WRltLine",
+        "StrctLine"
+      ]
+    },
+    "14": {
+      "sourceZoom": 16,
+      "sourceExtent": 4096,
+      "fetch": {
+        "candidateTiles": 766,
+        "prunedTiles": 0,
+        "requestedTiles": 766,
+        "nonEmptyTiles": 766,
+        "requests": 719,
+        "cacheHits": 327,
+        "emptyResponses": 0,
+        "networkBytes": 6976449,
+        "ms": 27990
+      },
+      "jobMs": 33985,
+      "targetCells": 707,
+      "bakedTiles": 707,
+      "emptyCells": 0,
+      "emptyTilesWritten": 0,
+      "sourceFeatures": 356108,
+      "cutErrors": 0,
+      "faceCrossingFeatures": 0,
+      "decodedCopies": 418290,
+      "coreFragments": 388172,
+      "bufferOnlyCopies": 30118,
+      "seamEdgesBefore": 37053,
+      "seamEdgesAfter": 1800,
+      "stitch": {
+        "cancelledSeamEdges": 17677,
+        "bridgeCancelled": 674,
+        "failedGroups": 0,
+        "failedFragments": 0,
+        "orphanHoles": 0,
+        "joinedPolygons": 14665,
+        "lineMerges": 22922,
+        "joinedLines": 13900,
+        "dedupedLineParts": 1,
+        "unmatchedLineEnds": 4191,
+        "dedupedPoints": 0,
+        "uncancelledSeamInternal": 826,
+        "uncancelledSeamRangeEdge": 974,
+        "failedSamples": []
+      },
+      "layerStats": {
+        "AdmArea": {
+          "polyFragments": 1000,
+          "seamBefore": 3521,
+          "seamAfter": 132,
+          "joinedPolygons": 11,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "Anno": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "BldA": {
+          "polyFragments": 294556,
+          "seamBefore": 32702,
+          "seamAfter": 1591,
+          "joinedPolygons": 14477,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "Cntr": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 6998,
+          "joinedLines": 1632
+        },
+        "RdCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 5524,
+          "joinedLines": 658
+        },
+        "RdEdg": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 63704,
+          "joinedLines": 9715
+        },
+        "WA": {
+          "polyFragments": 745,
+          "seamBefore": 830,
+          "seamAfter": 77,
+          "joinedPolygons": 177,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "WL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 2136,
+          "joinedLines": 430
+        },
+        "RdCompt": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 2188,
+          "joinedLines": 308
+        },
+        "RvrCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 864,
+          "joinedLines": 159
+        },
+        "SpcfArea": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 918,
+          "joinedLines": 162
+        },
+        "WStrL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 739,
+          "joinedLines": 28
+        },
+        "TpgphLine": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 8458,
+          "joinedLines": 280
+        },
+        "AdmBdry": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 407,
+          "joinedLines": 127
+        },
+        "RailTrCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 1707,
+          "joinedLines": 310
+        },
+        "PwrTrnsmL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 349,
+          "joinedLines": 77
+        },
+        "RailCL": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 61,
+          "joinedLines": 14
+        },
+        "WRltLine": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "StrctArea": {
+          "polyFragments": 70,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 0,
+          "joinedLines": 0
+        },
+        "StrctLine": {
+          "polyFragments": 0,
+          "seamBefore": 0,
+          "seamAfter": 0,
+          "joinedPolygons": 0,
+          "lineParts": 8,
+          "joinedLines": 0
+        }
+      },
+      "sizeRaw": {
+        "min": 1040,
+        "median": 13901,
+        "p90": 18900,
+        "p99": 22229,
+        "max": 25454,
+        "total": 9340874
+      },
+      "sizeGzip": {
+        "median": 10023,
+        "max": 17918,
+        "total": 6779486
+      },
+      "over512KB": 0,
+      "layers": [
+        "AdmArea",
+        "Anno",
+        "BldA",
+        "Cntr",
+        "RailCL",
+        "RailTrCL",
+        "RdCL",
+        "RdCompt",
+        "RdEdg",
+        "WA",
+        "WL",
+        "RvrCL",
+        "SpcfArea",
+        "WStrL",
+        "TpgphLine",
+        "AdmBdry",
+        "PwrTrnsmL",
+        "WRltLine",
+        "StrctArea",
+        "StrctLine"
+      ]
+    }
+  },
+  "layersUnion": [
+    "WA",
+    "AdmArea",
+    "Anno",
+    "Cntr",
+    "Cstline",
+    "RdCL",
+    "TpgphArea",
+    "AdmBdry",
+    "BldA",
+    "RvrCL",
+    "SpcfArea",
+    "WStrL",
+    "PwrTrnsmL",
+    "RailCL",
+    "TpgphLine",
+    "WStrA",
+    "StrctArea",
+    "StrctLine",
+    "RdEdg",
+    "WL",
+    "RdCompt",
+    "RailTrCL",
+    "WRltLine"
+  ],
+  "notes": [],
+  "limits": [
+    "A feature that crosses a face edge keeps only the part on the face of its first vertex (counted in faceCrossingFeatures).",
+    "A stitch group that fails keeps its pieces as they are (stitch.failedGroups)."
+  ],
+  "errorLayer": "BldA",
+  "vertexErrorM": {
+    "samples": 67150,
+    "mean": 0.026500171715330173,
+    "p50": 0.023195168421007308,
+    "p95": 0.05716820067984865,
+    "p99": 0.07211479913535483,
+    "max": 3.2816924850934135,
+    "over0_5m": 39,
+    "worst": [
+      {
+        "errM": 3.2816924850934135,
+        "lon": 141.32566283141568,
+        "lat": 43.0335405987089,
+        "npix": 380708543
+      },
+      {
+        "errM": 3.2816924850934135,
+        "lon": 141.32566283141568,
+        "lat": 43.0335405987089,
+        "npix": 380709909
+      },
+      {
+        "errM": 3.2816924850934135,
+        "lon": 141.32566283141568,
+        "lat": 43.0335405987089,
+        "npix": 380708586
+      },
+      {
+        "errM": 3.2816924850934135,
+        "lon": 141.32566283141568,
+        "lat": 43.0335405987089,
+        "npix": 380709952
+      },
+      {
+        "errM": 3.1391372306547662,
+        "lon": 141.41168376282212,
+        "lat": 43.04599301892663,
+        "npix": 380708680
+      }
+    ]
+  },
+  "output": {
+    "file": "/private/tmp/claude-501/s/365980299233/scratchpad/bake1/sapporo.equat",
+    "tiles": 973,
+    "entries": 973,
+    "contents": 973,
+    "leaves": 0,
+    "bytes": 15956772
+  }
+}

@@ -1,10 +1,10 @@
-export { pack } from "./pack.js";
-export type { PackOptions, PackResult } from "./pack.js";
+export { pack, writeEquat } from "./pack.js";
+export type { PackOptions, PackResult, WriteEquatParams } from "./pack.js";
 export { unpack } from "./unpack.js";
 export type { UnpackOptions } from "./unpack.js";
 export { verify, manifestOf, manifestOfDir, manifestText, equatRows, dirRows, tsvRows, compareRows } from "./verify.js";
 export { writePmtilesFile } from "./pmtilesWrite.js";
-export { ExternalSorter } from "./extsort.js";
+export { ExternalSorter, BufWriter, getU64 } from "./extsort.js";
 export { show } from "./show.js";
 export { PmtilesFile } from "./pmtilesFace.js";
 export { parseManifest, sha256 } from "./util.js";

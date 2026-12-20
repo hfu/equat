@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "rootDir": "src", "outDir": "dist", "noImplicitAny": false }, "include": ["src"], "references": [{ "path": "../core" }, { "path": "../writer" }] }

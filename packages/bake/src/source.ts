@@ -1,0 +1,133 @@
+/**
+ * Where the Web Mercator source tiles come from: a PMTiles file or URL, or a z/x/y URL template.
+ * `get` returns the decompressed tile, or null when the tile is missing or empty.
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
+import { Compression, FetchSource, PMTiles, TileType } from "pmtiles";
+import type { Source } from "pmtiles";
+
+export type SourceFormat = "mvt" | "mlt";
+
+export interface TileSource {
+  format: SourceFormat | undefined;
+  describe: string;
+  get(z: number, x: number, y: number): Promise<Uint8Array | null>;
+  close(): Promise<void>;
+}
+
+const UA = "equat-bake (experimental; +https://github.com/hfu/equat)";
+
+function maybeGunzip(b: Uint8Array): Uint8Array {
+  return b.length > 2 && b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(gunzipSync(b)) : b;
+}
+
+export async function openSource(spec: string, format?: SourceFormat): Promise<TileSource> {
+  if (spec.includes("{z}")) {
+    return {
+      format, describe: spec,
+      async get(z, x, y) {
+        const url = spec.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
+        let last: unknown;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          try {
+            const res = await fetch(url, { headers: { "User-Agent": UA } });
+            if (res.status === 404 || res.status === 204) return null;
+            if (!res.ok) throw new Error(`${url} -> ${res.status}`);
+            const b = new Uint8Array(await res.arrayBuffer());
+            return b.length ? maybeGunzip(b) : null;
+          } catch (err) {
+            last = err;
+            await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+          }
+        }
+        throw last;
+      },
+      async close() {}
+    };
+  }
+  let src: Source;
+  let close = async () => {};
+  if (/^https?:\/\//.test(spec)) src = new FetchSource(spec);
+  else {
+    const fh = await fs.open(path.resolve(spec), "r");
+    src = {
+      getKey: () => spec,
+      async getBytes(offset: number, length: number) {
+        const buf = new Uint8Array(length);
+        const { bytesRead } = await fh.read(buf, 0, length, offset);
+        return { data: buf.buffer.slice(0, bytesRead) as ArrayBuffer };
+      }
+    };
+    close = () => fh.close();
+  }
+  const pm = new PMTiles(src);
+  const h = await pm.getHeader();
+  const fmt: SourceFormat | undefined = h.tileType === TileType.Mvt ? "mvt" : h.tileType === TileType.Mlt ? "mlt" : undefined;
+  if (!fmt && !format) throw new Error(`${spec}: tile type ${h.tileType} is not MVT or MLT; pass --source-format`);
+  void Compression;
+  return {
+    format: format ?? fmt, describe: spec,
+    async get(z, x, y) {
+      if (z < h.minZoom || z > h.maxZoom) return null;
+      const t = await pm.getZxy(z, x, y);
+      return t && t.data.byteLength ? new Uint8Array(t.data) : null;
+    },
+    close
+  };
+}
+
+/** Fetches with a fixed number of requests in flight, remembers empty answers, can keep tiles on disk. */
+export class TileFetcher {
+  private empty = new Set<string>();
+  private mem = new Map<string, Uint8Array>();
+  stats = { requests: 0, cacheHits: 0, empty: 0, bytes: 0 };
+
+  constructor(private src: TileSource, private concurrency = 6, private cacheDir?: string) {}
+
+  private async one(z: number, x: number, y: number): Promise<Uint8Array | null> {
+    const key = `${z}/${x}/${y}`;
+    if (this.empty.has(key)) { this.stats.cacheHits++; return null; }
+    const hit = this.mem.get(key);
+    if (hit) { this.stats.cacheHits++; return hit; }
+    let file: string | undefined, emptyFile: string | undefined;
+    if (this.cacheDir) {
+      file = path.join(this.cacheDir, `${z}-${x}-${y}.tile`);
+      emptyFile = path.join(this.cacheDir, `${z}-${x}-${y}.empty`);
+      if (await fs.stat(emptyFile).then(() => true, () => false)) { this.empty.add(key); this.stats.cacheHits++; return null; }
+      const b = await fs.readFile(file).catch(() => null);
+      if (b) { this.stats.cacheHits++; const u = new Uint8Array(b); this.mem.set(key, u); return u; }
+    }
+    this.stats.requests++;
+    const t = await this.src.get(z, x, y);
+    if (!t) {
+      this.empty.add(key);
+      this.stats.empty++;
+      if (emptyFile) await fs.writeFile(emptyFile, "");
+      return null;
+    }
+    this.stats.bytes += t.length;
+    this.mem.set(key, t);
+    if (file) await fs.writeFile(file, t);
+    return t;
+  }
+
+  /** Tiles that exist, as a map "z/x/y" -> bytes. */
+  async many(list: [number, number, number][]): Promise<Map<string, Uint8Array>> {
+    const out = new Map<string, Uint8Array>();
+    let i = 0;
+    const worker = async () => {
+      while (i < list.length) {
+        const [z, x, y] = list[i++]!;
+        const t = await this.one(z, x, y);
+        if (t) out.set(`${z}/${x}/${y}`, t);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(this.concurrency, Math.max(1, list.length)) }, worker));
+    return out;
+  }
+
+  /** Forget the bytes (the empty marks stay). */
+  release(): void { this.mem.clear(); }
+}

@@ -1,0 +1,155 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { decodeTile, encodeTile } from "@maplibre/mlt";
+import { open } from "@equat/reader";
+import { Healpix, cellsInBbox } from "../packages/bake/src/healpix.js";
+import { area2, clipRingToBox, clipLineToBox, type Pt } from "../packages/bake/src/geom.js";
+import { newStitchStats, stitchLines, stitchPolygons } from "../packages/bake/src/stitch.js";
+import { encodeCell } from "../packages/bake/src/encode.js";
+import { bake } from "../packages/bake/src/bake.js";
+import { verifyBake } from "../packages/bake/src/verify.js";
+
+const rnd = (() => { let s = 12345; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
+
+describe("healpix", () => {
+  for (const lat of ["authalic", "geodetic"] as const) {
+    it(`${lat}: lon/lat -> face xy -> lon/lat, and cells hold their own centre`, () => {
+      const hp = new Healpix(lat);
+      let worst = 0;
+      for (let i = 0; i < 5000; i++) {
+        const lon = rnd() * 360 - 180, la = (Math.asin(rnd() * 2 - 1) * 180) / Math.PI;
+        const { face, x, y } = hp.lonLatToXYF(lon, la);
+        expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThan(1);
+        const p = hp.xyfToLonLat(face, x, y);
+        let dl = Math.abs(p[0]! - lon); if (dl > 180) dl = 360 - dl;
+        worst = Math.max(worst, dl * Math.cos((la * Math.PI) / 180), Math.abs(p[1]! - la));
+        const n = hp.lonLatToNest(lon, la, 9);
+        const c = hp.cellOf(9, n);
+        const mid = hp.xyfToLonLat(c.face, (c.ix + 0.5) / 512, (c.iy + 0.5) / 512);
+        expect(hp.lonLatToNest(mid[0]!, mid[1]!, 9)).toBe(n);
+      }
+      expect(worst).toBeLessThan(1e-9);
+    });
+  }
+  it("authalic latitude of 45 degrees is a little less than 45 (WGS84)", () => {
+    const hp = new Healpix("authalic");
+    const phi = Math.asin(hp.zOf(45)) * 180 / Math.PI;
+    expect(phi).toBeGreaterThan(44.8); expect(phi).toBeLessThan(44.9);
+    expect(hp.latOf(hp.zOf(45))).toBeCloseTo(45, 10);
+  });
+  it("cellsInBbox finds the cell of every point of the box", () => {
+    const hp = new Healpix("authalic");
+    const box: [number, number, number, number] = [141.3, 43.0, 141.4, 43.1];
+    const cells = new Set(cellsInBbox(hp, box, 12));
+    for (let i = 0; i < 2000; i++) expect(cells.has(hp.lonLatToNest(141.3 + rnd() * 0.1, 43 + rnd() * 0.1, 12))).toBe(true);
+  });
+});
+
+describe("clipping and stitching", () => {
+  it("a segment cut from either side gets the same point", () => {
+    const a: Pt = [3, 7], b: Pt = [1003, 5001];
+    const p = clipLineToBox([a, b], 0, 0, 500, 100000)[0]!;
+    const q = clipLineToBox([b, a], 0, 0, 500, 100000)[0]!;
+    expect(p[p.length - 1]).toEqual(q[0]);
+    const r = clipRingToBox([[0, 0], [1000, 17], [1000, 1001], [0, 1001]], 0, 0, 500, 1001)!;
+    const r2 = clipRingToBox([[1000, 1001], [0, 1001], [0, 0], [1000, 17]], 0, 0, 500, 1001)!;
+    expect(r.filter((p) => p[0] === 500).sort()).toEqual(r2.filter((p) => p[0] === 500).sort());
+  });
+
+  it("two halves of a ring with a hole join into one polygon and keep the area", () => {
+    const E = 100;
+    const outer: Pt[] = [[20, 20], [180, 20], [180, 80], [20, 80]]; // positive
+    const hole: Pt[] = [[90, 40], [90, 60], [110, 60], [110, 40]]; // negative, across the seam x=100
+    expect(area2(outer) > 0n).toBe(true); expect(area2(hole) < 0n).toBe(true);
+    const clipBoth = (x0: number, x1: number) => [outer, hole].map((r) => clipRingToBox(r, x0, 0, x1, E)).filter((r): r is Pt[] => !!r);
+    const frags = [{ rings: clipBoth(0, 100) }, { rings: clipBoth(100, 200) }];
+    const st = newStitchStats();
+    const out = stitchPolygons(frags, st, { extent: E, range: [0, 0, 200, 100], layer: "t" }, {});
+    expect(out).toHaveLength(1);
+    expect(out[0]!.rings).toHaveLength(2);
+    expect(out[0]!.fragCount).toBe(2);
+    const total = out[0]!.rings.reduce((a, r) => a + area2(r), 0n);
+    expect(total).toBe(area2(outer) + area2(hole));
+    expect(st.failedGroups).toBe(0);
+  });
+
+  it("lines join where exactly two ends meet on a boundary, and not otherwise", () => {
+    const E = 100;
+    const st = newStitchStats();
+    const ctx = { extent: E, range: [0, 0, 200, 100] as [number, number, number, number], layer: "t" };
+    const joined = stitchLines([{ pts: [[10, 10], [100, 50]] }, { pts: [[100, 50], [190, 10]] }], st, ctx);
+    expect(joined).toHaveLength(1);
+    expect(joined[0]!.pts).toHaveLength(3);
+    const st2 = newStitchStats();
+    const three = stitchLines([{ pts: [[10, 10], [100, 50]] }, { pts: [[100, 50], [190, 10]] }, { pts: [[100, 50], [150, 90]] }], st2, ctx);
+    expect(three).toHaveLength(3); // a fork is not joined
+    expect(st2.unmatchedLineEnds).toBe(0);
+  });
+});
+
+describe("MLT output", () => {
+  it("polygons with holes and lines come back as they went in", () => {
+    const bytes = encodeCell([{ name: "L", extent: 4096, features: [
+      { type: "polygon", parts: [[[0, 0], [4096, 0], [4096, 4096], [0, 4096]], [[100, 100], [100, 200], [200, 200], [200, 100]]], props: { a: 1, s: "x" }, id: 7 },
+      { type: "line", parts: [[[1, 1], [50, 60]]], props: { a: 2, s: "y" } }
+    ] }]);
+    const [t] = decodeTile(bytes);
+    expect(t!.name).toBe("L"); expect(t!.extent).toBe(4096);
+    const f = t!.getFeatures();
+    expect(f).toHaveLength(2);
+    expect(f[0]!.geometry.coordinates).toHaveLength(2);
+    expect(f[0]!.properties).toMatchObject({ s: "x" });
+    expect(f[1]!.geometry.coordinates[0]).toHaveLength(2);
+    void encodeTile;
+  });
+});
+
+describe("bake (synthetic source)", () => {
+  it("stitches a building cut by a source tile boundary and writes a verifiable .equat", async () => {
+    const z = 12, order = 10, E = 4096;
+    const lon = 141.35, lat = 43.06;
+    const n = 2 ** z, r = (lat * Math.PI) / 180;
+    const x0 = Math.floor(((lon + 180) / 360) * n);
+    const y0 = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
+    // one square of 600 units on the boundary between x0 and x0+1, one more (and a hole) inside x0
+    const square = (cx: number, cy: number, h: number): [number, number][] => [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]];
+    const tileBytes = (tx: number): Uint8Array => {
+      const off = (tx - x0) * E; // the square, in the local coordinates of tile tx
+      const rings = [square(E - off, 2000, 300)];
+      return encodeTile([{ name: "BldA", extent: E, features: [{ geometry: { type: "Polygon", coordinates: rings }, properties: { k: 1 } }] }]);
+    };
+    const src = {
+      format: "mlt" as const, describe: "synthetic",
+      async get(zz: number, x: number, y: number) {
+        if (zz !== z || y !== y0 || (x !== x0 && x !== x0 + 1)) return null;
+        return tileBytes(x);
+      },
+      async close() {}
+    };
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "equat-bake-test-"));
+    try {
+      const out = path.join(dir, "t.equat");
+      const w = (x0 + 1) * 360 / n - 180;
+      const cy = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y0 + 2000 / E)) / n))) * 180 / Math.PI;
+      const stats = await bake({ source: "synthetic", sourceOverride: src, output: out, bboxes: [[w - 0.0005, cy - 0.0003, w + 0.0005, cy + 0.0003]], orders: [order], tmpDir: dir, lat: "authalic", statsPath: path.join(dir, "stats.json") });
+      const job = stats.jobs[order];
+      expect(job.sourceExtent).toBe(E);
+      expect(job.stitch.joinedPolygons).toBe(1);
+      expect(job.stitch.failedGroups).toBe(0);
+      expect(job.seamEdgesAfter).toBeLessThan(job.seamEdgesBefore);
+      expect(job.bakedTiles).toBeGreaterThan(0);
+      const v = await verifyBake(out, { statsPath: path.join(dir, "stats.json") });
+      expect(v.lines.join("\n")).toContain("all checks passed");
+      const ar = await open(out);
+      try {
+        const m: any = await ar.getMetadata();
+        expect(m.format).toBe("mlt"); expect(m.lat).toBe("authalic"); expect(m.coverage.emptyCellsWritten).toBe(false);
+        let polys = 0;
+        for await (const e of ar.entries()) for (const ft of decodeTile((await ar.getTileById(e.tileId, { decompress: true }))!)) polys += ft.getFeatures().length;
+        expect(polys).toBeGreaterThanOrEqual(1);
+      } finally { await ar.close(); }
+    } finally { await fs.rm(dir, { recursive: true, force: true }); }
+  });
+});

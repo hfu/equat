@@ -7,8 +7,8 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "tsc -b packages/core packages/reader packages/writer packages/maplibre",
-    "typecheck": "tsc -b packages/core packages/reader packages/writer packages/maplibre",
+    "build": "tsc -b packages/core packages/reader packages/writer packages/bake packages/maplibre",
+    "typecheck": "tsc -b packages/core packages/reader packages/writer packages/bake packages/maplibre",
     "test": "vitest run",
     "docs": "sh scripts/fetch-plugin.sh && node scripts/build-docs.mjs"
   },
@@ -21,5 +21,8 @@
     "pbf": "^5.2.1",
     "typescript": "^5.6.0",
     "vitest": "^3.0.0"
+  },
+  "dependencies": {
+    "clipper-lib": "^6.4.2"
   }
 }

@@ -21,7 +21,10 @@ It is not a separate standard, and everything here may change.
 - `docs/`: a demo that shows the `.equat` file and the 12-file form side by side (Mercator and globe).
   Build it with `npm run docs`, serve it with `node scripts/serve.mjs docs` (the server must support HTTP Range).
 
-Not yet: baking from Web Mercator tiles, measurements. `pack`, `unpack` and `verify` use temp files and an external sort, so memory use grows slowly with bundle size (see `documents/DECISIONS.md`, D10). Options: `--tmp-dir`, `--memory <MiB>`.
+- `@equat/bake`: `equat bake` makes a `.equat` file of MLT tiles from Web Mercator vector tiles (a PMTiles file or a `{z}/{x}/{y}` URL; MVT or MLT),
+  at Order = Z - 2. Features cut at source tile edges are stitched first. `equat bake-verify` checks the result (see D11).
+
+Not yet: measurements and the proposal text. `pack`, `unpack` and `verify` use temp files and an external sort, so memory use grows slowly with bundle size (see `documents/DECISIONS.md`, D10). Options: `--tmp-dir`, `--memory <MiB>`.
 
 ## Use
 
@@ -33,6 +36,11 @@ node packages/writer/dist/cli.js show out.equat
 node packages/writer/dist/cli.js verify out.equat --against fixtures/osm-mlt-face10/bundle
 node packages/writer/dist/cli.js unpack out.equat -o unpacked/
 npm test
+
+# bake an area (needs network; --cache keeps the source tiles)
+node packages/writer/dist/cli.js bake 'https://stars.optgeo.org/bvmap-koicha/{z}/{x}/{y}' -o sapporo.equat \
+  --bbox 141.28925,43.02363,141.41235,43.11357 --orders 11-14 --source-format mlt --cache .cache/koicha --stats sapporo-stats.json
+node packages/writer/dist/cli.js bake-verify sapporo.equat --stats sapporo-stats.json
 ```
 
 ```ts

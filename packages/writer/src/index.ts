@@ -8,4 +8,4 @@ export { ExternalSorter, BufWriter, getU64 } from "./extsort.js";
 export { show } from "./show.js";
 export { PmtilesFile } from "./pmtilesFace.js";
 export { parseManifest, sha256 } from "./util.js";
-export { tileRecord, TILE_REC } from "./tilepack.js";
+export { tileRecord, TILE_REC, DirBuilder } from "./tilepack.js";

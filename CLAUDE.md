@@ -41,4 +41,5 @@ npm install && npm run build && npm test
   RSS は旧版より小さいが一定ではない(4.2M タイルで 238 MB)。3,100万タイル級は未測定。
 - [x] 段階3(2026-12-20): Web Mercator からの bake(`packages/bake/`、`equat bake` / `equat bake-verify`)。出力は MLT(hfu 指示)。
   札幌 order 11–14 で全セル書き込み・検証合格。seam 辺 37,053 → 1,800、頂点誤差 平均 0.0265 m / p99 0.072 m(bvmapet 評価: 37,746 → 1,785、0.026 / 0.071)。数は完全一致ではない(D11)。
-- [ ] 段階4: 測定と提案の準備
+- [x] 段階4(2026-12-20): 測定と提案の準備。`documents/notes/stage4-measurements.md`、`proposal-to-kenji.md`(下書き、送るのは hfu)。D12。
+  ディレクトリは本体の 0.26%、Z 順は Hilbert より +0.6%、初回表示の差は触る面が多いほど大きい。利点は取り回しで、大きさや速さではない。

@@ -1,0 +1,27 @@
+[{"face":0,"tiles":50818,"bytes":238,"hash":"67dcd63a647a"},{"face":0,"tiles":50609,"bytes":238,"hash":"fe96ce01e7c3"},{"face":0,"tiles":25573,"bytes":239,"hash":"afe21dd2a339"},{"face":1,"tiles":4205,"bytes":139,"hash":"7c2990a1f489"},{"face":1,"tiles":4200,"bytes":139,"hash":"c7f85ea1080c"},{"face":1,"tiles":2545,"bytes":82,"hash":"44ab0677828b"},{"face":2,"tiles":3937,"bytes":137,"hash":"af427390af93"},{"face":2,"tiles":3871,"bytes":137,"hash":"7851a7a71428"},{"face":2,"tiles":2965,"bytes":125,"hash":"02ac57d05753"},{"face":3,"tiles":9420,"bytes":134,"hash":"ba7e1fd95a61"},{"face":3,"tiles":9195,"bytes":134,"hash":"501757869de3"},{"face":3,"tiles":7745,"bytes":134,"hash":"56195fbf7ad4"},{"face":4,"tiles":8401,"bytes":134,"hash":"610c821c0c39"},{"face":4,"tiles":8376,"bytes":134,"hash":"4cab5a674db3"},{"face":4,"tiles":5640,"bytes":82,"hash":"44ab0677828b"},{"face":5,"tiles":1674,"bytes":82,"hash":"44ab0677828b"},{"face":5,"tiles":1359,"bytes":86,"hash":"d391da108142"},{"face":5,"tiles":926,"bytes":86,"hash":"afc642a22789"},{"face":6,"tiles":61,"bytes":101,"hash":"b85d69325342"},{"face":6,"tiles":46,"bytes":101,"hash":"73c8b9f0ca03"},{"face":6,"tiles":37,"bytes":98,"hash":"f73df2b24b24"},{"face":7,"tiles":22416,"bytes":82,"hash":"44ab0677828b"},{"face":7,"tiles":10812,"bytes":86,"hash":"d391da108142"},{"face":7,"tiles":8277,"bytes":86,"hash":"afc642a22789"},{"face":8,"tiles":7111,"bytes":74,"hash":"de75258c143a"},{"face":8,"tiles":3956,"bytes":138,"hash":"82b6b8d31cfa"},{"face":8,"tiles":3768,"bytes":138,"hash":"0dcd9e7ab8b0"},{"face":9,"tiles":8761,"bytes":74,"hash":"de75258c143a"},{"face":9,"tiles":1005,"bytes":142,"hash":"76d7ec701625"},{"face":9,"tiles":959,"bytes":142,"hash":"673f23439ab0"},{"face":10,"tiles":3277,"bytes":74,"hash":"de75258c143a"},{"face":10,"tiles":71,"bytes":101,"hash":"b85d69325342"},{"face":10,"tiles":46,"bytes":101,"hash":"73c8b9f0ca03"},{"face":11,"tiles":4382,"bytes":74,"hash":"de75258c143a"},{"face":11,"tiles":4140,"bytes":122,"hash":"955aa45b2bb4"},{"face":11,"tiles":3952,"bytes":122,"hash":"efd300b5a650"}]
+67dcd63a647a bytes 238 in faces 0 tiles 50818
+fe96ce01e7c3 bytes 238 in faces 0 tiles 50609
+afe21dd2a339 bytes 239 in faces 0 tiles 25573
+7c2990a1f489 bytes 139 in faces 1 tiles 4205
+c7f85ea1080c bytes 139 in faces 1 tiles 4200
+44ab0677828b bytes 82 in faces 1,4,5,7 tiles 32275
+af427390af93 bytes 137 in faces 2 tiles 3937
+7851a7a71428 bytes 137 in faces 2 tiles 3871
+02ac57d05753 bytes 125 in faces 2 tiles 2965
+ba7e1fd95a61 bytes 134 in faces 3 tiles 9420
+501757869de3 bytes 134 in faces 3 tiles 9195
+56195fbf7ad4 bytes 134 in faces 3 tiles 7745
+610c821c0c39 bytes 134 in faces 4 tiles 8401
+4cab5a674db3 bytes 134 in faces 4 tiles 8376
+d391da108142 bytes 86 in faces 5,7 tiles 12171
+afc642a22789 bytes 86 in faces 5,7 tiles 9203
+b85d69325342 bytes 101 in faces 6,10 tiles 132
+73c8b9f0ca03 bytes 101 in faces 6,10 tiles 92
+f73df2b24b24 bytes 98 in faces 6 tiles 37
+de75258c143a bytes 74 in faces 8,9,10,11 tiles 23531
+82b6b8d31cfa bytes 138 in faces 8 tiles 3956
+0dcd9e7ab8b0 bytes 138 in faces 8 tiles 3768
+76d7ec701625 bytes 142 in faces 9 tiles 1005
+673f23439ab0 bytes 142 in faces 9 tiles 959
+955aa45b2bb4 bytes 122 in faces 11 tiles 4140
+efd300b5a650 bytes 122 in faces 11 tiles 3952

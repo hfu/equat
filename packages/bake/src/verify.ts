@@ -22,7 +22,13 @@ export async function verifyBake(file: string, opt: { bboxes?: BBox[]; allowEmpt
     const h = ar.header;
     const meta: any = await ar.getMetadata();
     check("header", h.tileType === 6 && h.minOrder <= h.maxOrder, `tileType=${h.tileType} orders ${h.minOrder}..${h.maxOrder} tiles=${h.numAddressedTiles} faceMask=${h.faceMask.toString(2)}`);
-    const hp = new Healpix(meta.lat === "geodetic" ? "geodetic" : meta.lat === "authalic" ? "authalic" : "geodetic", meta.ellipsoid ?? "WGS84");
+    // missing lat means geodetic; any other unknown value would place the cells wrongly
+    let hp: Healpix;
+    try { hp = new Healpix(meta.lat ?? "geodetic", meta.ellipsoid ?? "WGS84"); } catch (e) {
+      check("latitude", false, (e as Error).message);
+      lines.push(`${failures} check(s) FAILED`);
+      return { ok: false, lines };
+    }
     check("metadata", meta.format === "mlt" && !!meta.equaltiles && Number.isInteger(meta.extent) && !!meta.coverage, `format=${meta.format} lat=${meta.lat} extent=${meta.extent} coverage=${JSON.stringify(meta.coverage?.bboxes)}`);
     const bboxes: BBox[] | undefined = opt.bboxes ?? meta.coverage?.bboxes;
     const allowEmpty = opt.allowEmpty ?? !meta.coverage?.emptyCellsWritten;

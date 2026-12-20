@@ -18,7 +18,7 @@ import { ExternalSorter, BufWriter, getU64, tileRecord, TILE_REC, writeEquat, sh
 import { Healpix, cellsInBbox, type BBox, type Ellipsoid, type LatitudeType } from "./healpix.js";
 import { area2, clipLineToBox, clipRingToBox, orientRings, prepRing, dedupePts, type Pt } from "./geom.js";
 import { countSeamEdges, newStitchStats, stitchLines, stitchPolygons, type StitchStats } from "./stitch.js";
-import { assignToCells, type LLGeom, type LL } from "./assign.js";
+import { assignToCells, assignWhole, type LLGeom, type LL } from "./assign.js";
 import { encodeCell, type OutFeature, type OutLayer, type PropValue } from "./encode.js";
 import { decodeSourceTile } from "./decode.js";
 import { TileFetcher, openSource, type SourceFormat, type TileSource } from "./source.js";
@@ -49,6 +49,8 @@ export interface BakeOptions {
   statsPath?: string;
   /** polygon layer whose vertices are sampled for the error figures at the finest order. Default BldA, else the biggest polygon layer */
   errorLayer?: string;
+  /** polygon layers whose features are never cut: each goes whole to the cell of its centroid (ET SPEC 5). Default BldA, building, buildings */
+  wholeLayers?: string[];
   name?: string;
   description?: string;
   attribution?: string;
@@ -89,6 +91,7 @@ export async function bake(o: BakeOptions): Promise<any> {
   const extent = o.extent ?? 4096;
   const zOff = o.zOffset ?? 2;
   const hp = new Healpix(o.lat ?? "authalic", o.ellipsoid ?? "WGS84");
+  const wholeLayers = new Set(o.wholeLayers ?? ["BldA", "building", "buildings"]);
   const orders = [...new Set(o.orders)].sort((a, b) => a - b);
   if (!orders.length || orders.some((x) => !Number.isInteger(x) || x < 0 || x > MAX_ORDER)) throw new Error("bad orders");
   const src = o.sourceOverride ?? (await openSource(o.source, o.sourceFormat));
@@ -97,7 +100,7 @@ export async function bake(o: BakeOptions): Promise<any> {
   const fetcher = new TileFetcher(src, o.concurrency ?? 6, o.cacheDir);
   if (o.cacheDir) await fs.mkdir(o.cacheDir, { recursive: true });
   const tmp = await fs.mkdtemp(path.join(o.tmpDir ?? path.dirname(path.resolve(o.output)), ".equat-bake-"));
-  const stats: any = { equatBake: 1, source: o.source, sourceFormat: srcFormat, lat: hp.lat, ellipsoid: hp.ellipsoid, extent, jobs: {}, layersUnion: [] as string[], notes: [] as string[], limits: [] };
+  const stats: any = { equatBake: 1, source: o.source, sourceFormat: srcFormat, lat: hp.lat, ellipsoid: hp.ellipsoid, extent, wholeLayers: [...wholeLayers], jobs: {}, layersUnion: [] as string[], notes: [] as string[], limits: [] };
   const fieldTypes: Record<string, Record<string, string>> = {};
   try {
     const dataFh = await fs.open(path.join(tmp, "tiles.bin"), "w");
@@ -233,12 +236,14 @@ export async function bake(o: BakeOptions): Promise<any> {
       }
       const perCell = new Map<number, Map<string, OutFeature[]>>();
       const ast = { faceCrossing: 0 };
-      let cutErrors = 0, errSeen = 0;
+      let cutErrors = 0, errSeen = 0, wholeFeatures = 0;
       const verr: number[] = [];
       const worst: any[] = [];
       for (const f of feats) {
         let pieces;
-        try { pieces = assignToCells(hp, f.geom, order, extent, ast); } catch { cutErrors++; continue; }
+        const whole = f.geom.type === "polygon" && wholeLayers.has(f.layer);
+        try { pieces = whole ? assignWhole(hp, f.geom, order, extent) : assignToCells(hp, f.geom, order, extent, ast); } catch { cutErrors++; continue; }
+        if (whole) wholeFeatures += pieces.filter((p) => cellSet.has(p.npix)).length;
         const sample = finest && f.layer === errLayer && f.geom.type === "polygon" && ++errSeen % 20 === 0;
         for (const p of pieces) {
           if (!cellSet.has(p.npix)) continue;
@@ -281,7 +286,7 @@ export async function bake(o: BakeOptions): Promise<any> {
         fetch: { candidateTiles: cand.size, prunedTiles: pruned, requestedTiles: list.length, nonEmptyTiles: tiles.length, requests: fetcher.stats.requests - f0.requests, cacheHits: fetcher.stats.cacheHits - f0.cacheHits, emptyResponses: fetcher.stats.empty - f0.empty, networkBytes: fetcher.stats.bytes - f0.bytes, ms: fetchMs },
         jobMs: Date.now() - t0,
         targetCells: cellSet.size, bakedTiles: jobTiles, emptyCells: cellSet.size - (jobTiles - emptyWritten), emptyTilesWritten: emptyWritten,
-        sourceFeatures: feats.length, cutErrors, faceCrossingFeatures: ast.faceCrossing,
+        sourceFeatures: feats.length, cutErrors, faceCrossingFeatures: ast.faceCrossing, wholeFeatures,
         decodedCopies: copies, coreFragments: kept.length, bufferOnlyCopies: bufferOnly,
         seamEdgesBefore: seamBefore, seamEdgesAfter: seamAfter, stitch: st, layerStats,
         sizeRaw: rawArr.length ? { min: rawArr[0], median: pct(rawArr, 0.5), p90: pct(rawArr, 0.9), p99: pct(rawArr, 0.99), max: rawArr[rawArr.length - 1], total: jobBytes } : null,

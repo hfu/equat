@@ -133,6 +133,59 @@ function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, st
   return results;
 }
 
+/** Area and area-weighted centroid of one ring, relative to its first vertex (keeps precision at small sizes). */
+function ringMoments(r: LL[]): { a: number; x: number; y: number } {
+  const [ox, oy] = r[0]!;
+  let a = 0, x = 0, y = 0;
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i]!, q = r[(i + 1) % r.length]!;
+    const px = normLon(p[0] - ox), py = p[1] - oy, qx = normLon(q[0] - ox), qy = q[1] - oy;
+    const c = px * qy - qx * py;
+    a += c; x += (px + qx) * c; y += (py + qy) * c;
+  }
+  return { a, x, y };
+}
+
+/**
+ * Buildings are never cut (ET SPEC 5): each outer ring with its holes goes whole to the one cell that holds the
+ * area-weighted centroid of its footprint. Coordinates may then lie outside 0..extent.
+ */
+export function assignWhole(hp: Healpix, g: LLGeom, order: number, extent: number): CellPiece[] {
+  const n = 2 ** order, step = 90 / n / 4;
+  // group rings: a ring wound like the first one starts a new polygon, the other way is a hole of the current one
+  const polys: LL[][][] = [];
+  let outerSign = 0;
+  for (const ring of g.coords) {
+    if (ring.length < 3) continue;
+    const sign = Math.sign(ringMoments(ring).a);
+    if (!sign) continue;
+    if (!outerSign) outerSign = sign;
+    if (sign === outerSign) polys.push([ring]); else polys[polys.length - 1]?.push(ring);
+  }
+  const res: CellPiece[] = [];
+  for (const rings of polys) {
+    const [ox, oy] = rings[0]![0]!;
+    let a = 0, x = 0, y = 0;
+    for (const r of rings) {
+      const m = ringMoments(r), [rx, ry] = r[0]!;
+      // move the ring's moments to the common origin
+      a += m.a; x += m.x + 3 * m.a * normLon(rx - ox); y += m.y + 3 * m.a * (ry - oy);
+    }
+    if (!a) continue;
+    const c = hp.lonLatToXYF(normLon(ox + x / (3 * a)), oy + y / (3 * a));
+    const ix = Math.min(n - 1, Math.floor(c.x * n)), iy = Math.min(n - 1, Math.floor(c.y * n));
+    const parts: [number, number][][] = [];
+    for (const [i, ring] of rings.entries()) {
+      const q = quantize(densify(ring, true, step).map(([lon, lat]) => hp.toFaceXY(c.face, lon, lat)), ix, iy, n, extent);
+      if (q.length > 1 && q[0]![0] === q[q.length - 1]![0] && q[0]![1] === q[q.length - 1]![1]) q.pop();
+      if (q.length < 3 || signed2(q) === 0) { if (i === 0) break; continue; }
+      parts.push((signed2(q) > 0) === (i === 0) ? q : q.reverse());
+    }
+    if (parts.length) res.push({ npix: hp.nestOf(order, c.face, ix, iy), type: "polygon", parts });
+  }
+  return res;
+}
+
 export function assignToCells(hp: Healpix, g: LLGeom, order: number, extent: number, st: AssignStats): CellPiece[] {
   const n = 2 ** order;
   const step = 90 / n / 4;

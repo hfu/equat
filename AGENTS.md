@@ -31,7 +31,7 @@ node packages/writer/dist/cli.js   # pack, unpack, verify, show, bake, bake-veri
 `demo/` (sources), `docs/` (built demo), `fixtures/`, `scripts/` (docs build, measurements), `test/`, `documents/`.
 
 ## Known limits (see DECISIONS)
-- The pinned maplibre-gl-equaltiles ignores `lat` and reads tiles as geodetic (D13). The demos patch a copy of it at build time (`scripts/build-docs.mjs`, `demo/authalic.ts`, D14), so call `setGridLatitude(archive.latitude)` before drawing. One mode per page.
+- The pinned maplibre-gl-equaltiles (`scripts/fetch-plugin.sh`) reads `lat` and `ellipsoid` per bundle. Set `wholeFeatures: true` for files whose buildings are stored whole (D15).
 - Site look follows dwg7/dorayaki `docs/` (`demo/site.css`). The demos read their `.equat` files from Source Cooperative; `docs/data/` holds no `.equat` copy (D14).
 - `bake` keeps all source tiles of one order in memory; `pack` memory is not constant (D10, D11).
 - Features that cross a face edge keep only the part on the face of the first vertex.

@@ -5,12 +5,13 @@ import type { BBox } from "./healpix.js";
 export const BAKE_USAGE = `  equat bake <source> -o <file.equat> --bbox w,s,e,n[;w,s,e,n] --orders 11-14
              [--z-offset 2] [--source-format mvt|mlt] [--lat authalic|geodetic] [--extent 4096]
              [--concurrency 6] [--cache <dir>] [--write-empty] [--stats <stats.json>]
-             [--error-layer BldA] [--attribution <text>] [--tmp-dir <dir>] [--memory <MiB>]
+             [--error-layer BldA] [--whole-layers BldA,building,buildings] [--attribution <text>] [--tmp-dir <dir>] [--memory <MiB>]
+             Features of --whole-layers are not cut (buildings, ET SPEC 5); --whole-layers , cuts everything.
              <source> is a PMTiles file or URL, or a template such as https://host/{z}/{x}/{y}
   equat bake-verify <file.equat> [--bbox ...] [--stats <stats.json>] [--require-all]
 `;
 
-const VALUE = ["o", "bbox", "orders", "z-offset", "source-format", "lat", "ellipsoid", "extent", "concurrency", "cache", "stats", "error-layer", "attribution", "tmp-dir", "memory", "name"];
+const VALUE = ["o", "bbox", "orders", "z-offset", "source-format", "lat", "ellipsoid", "extent", "concurrency", "cache", "stats", "error-layer", "whole-layers", "attribution", "tmp-dir", "memory", "name"];
 
 function parse(argv: string[]) {
   const pos: string[] = [], opt: Record<string, string | true> = {};
@@ -42,7 +43,7 @@ export async function bakeMain(cmd: string, args: string[]): Promise<number> {
       extent: str("extent") ? Number(str("extent")) : undefined,
       concurrency: str("concurrency") ? Number(str("concurrency")) : undefined,
       cacheDir: str("cache"), tmpDir: str("tmp-dir"), memory: str("memory") ? Number(str("memory")) * 1048576 : undefined,
-      writeEmpty: !!opt["write-empty"], statsPath: str("stats"), errorLayer: str("error-layer"), attribution: str("attribution"), name: str("name"), log
+      writeEmpty: !!opt["write-empty"], statsPath: str("stats"), errorLayer: str("error-layer"), wholeLayers: str("whole-layers")?.split(",").filter(Boolean), attribution: str("attribution"), name: str("name"), log
     });
     return 0;
   }

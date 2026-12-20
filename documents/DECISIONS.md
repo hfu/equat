@@ -191,3 +191,5 @@
 - キー名は `lat` で統一(dorayaki の `latitude` とは別。reader は別名を受けない)。
 - **fixture の名前(hfu 指示、2026-12-20)**: `.equat` は面を内蔵する形式なので、`face10` を名前に入れると混乱する。`osm-mlt-face10` を `osm-mlt-tahiti` に改名した(ディレクトリも)。
   12 ファイル形式の `bundle/face10.pmtiles` は、面ごとのファイルなので名前のまま。
+- **アップロード済み(2026-12-20、hfu の承認後)**: `fixtures/osm-mlt-tahiti/osm-mlt-tahiti.equat`(3,129,350 B、`lat: "authalic"`、出所は OSM ODbL をメタデータの `attribution` に記載)を
+  `s3://smartmaps/foil4gr1/equat/tahiti/osm-mlt-tahiti.equat`(https://data.source.coop/smartmaps/foil4gr1/equat/tahiti/osm-mlt-tahiti.equat)に置いた。宛先は事前に空を確認。Tahiti デモの右側(.equat)はここから読む(取れなければ `docs/data/` の写し)。

@@ -2,7 +2,7 @@
 
 The built file `demo.js` (and `vendor/`) contain the libraries below. Their licenses are not CC0.
 
-- maplibre-gl-equaltiles (MIT) by yuiseki, https://github.com/yuiseki/maplibre-gl-equaltiles, commit 24e2fcc (source bundled into demo.js)
+- maplibre-gl-equaltiles (MIT) by yuiseki, https://github.com/yuiseki/maplibre-gl-equaltiles, commit f78f77f (source bundled into demo.js)
 
 ## maplibre-gl 6.23.0 (BSD-3-Clause)
 

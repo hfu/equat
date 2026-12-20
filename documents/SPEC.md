@@ -7,7 +7,7 @@ This text is released under CC0-1.0.
 
 equat packs the tiles of one EqualTiles bundle into **one file** (extension `.equat`).
 The file layout follows PMTiles v3 (Protomaps). Tile coordinates and tile contents follow the
-EqualTiles specification (called "ET SPEC" below; section numbers refer to its 0.1 draft).
+EqualTiles specification (called "ET SPEC" below; section numbers refer to its 0.1 draft, as of commit `e20f792`, 2026-12-20).
 This document does not change what is inside a tile.
 
 Words "must", "should" and "may" have their usual meaning.

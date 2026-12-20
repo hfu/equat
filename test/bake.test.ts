@@ -8,6 +8,7 @@ import { Healpix, cellsInBbox } from "../packages/bake/src/healpix.js";
 import { area2, clipRingToBox, clipLineToBox, type Pt } from "../packages/bake/src/geom.js";
 import { newStitchStats, stitchLines, stitchPolygons } from "../packages/bake/src/stitch.js";
 import { encodeCell } from "../packages/bake/src/encode.js";
+import { assignWhole } from "../packages/bake/src/assign.js";
 import { bake } from "../packages/bake/src/bake.js";
 import { verifyBake } from "../packages/bake/src/verify.js";
 
@@ -151,5 +152,34 @@ describe("bake (synthetic source)", () => {
         expect(polys).toBeGreaterThanOrEqual(1);
       } finally { await ar.close(); }
     } finally { await fs.rm(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe("latitude and ellipsoid values", () => {
+  it("rejects unknown values instead of placing tiles wrongly", () => {
+    expect(() => new Healpix("authalc" as never)).toThrow(/unknown lat/);
+    expect(() => new Healpix("authalic", "grs80" as never)).toThrow(/unknown ellipsoid/);
+    expect(new Healpix("authalic", "GRS80").zOf(45)).toBeCloseTo(new Healpix("authalic").zOf(45), 9);
+  });
+});
+
+describe("buildings are stored whole (ET SPEC 5)", () => {
+  const hp = new Healpix("authalic");
+  const order = 14, extent = 4096;
+  it("a footprint over a cell edge goes to the cell of its centroid, uncut, with its hole", () => {
+    // a cell corner near Sapporo, and a square footprint mostly inside that cell
+    const c = hp.cellOf(order, hp.lonLatToNest(141.35, 43.07, order));
+    const at = (u: number, v: number) => hp.tilePointLonLat(order, hp.nestOf(order, c.face, c.ix, c.iy), u, v, extent) as [number, number];
+    const sq = (u0: number, u1: number, v0: number, v1: number) => [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
+    const outer = sq(-100, 900, 1000, 2000), hole = sq(200, 400, 1200, 1400).reverse();
+    const got = assignWhole(hp, { type: "polygon", coords: [outer, hole] }, order, extent);
+    expect(got.length).toBe(1);
+    expect(got[0]!.npix).toBe(hp.nestOf(order, c.face, c.ix, c.iy));
+    expect(got[0]!.parts.length).toBe(2);
+    expect(Math.min(...got[0]!.parts[0]!.map((p) => p[0]))).toBeLessThan(0);
+    // negative coordinates survive the MLT round trip
+    const tile = encodeCell([{ name: "BldA", extent, features: [{ type: "polygon", parts: got[0]!.parts, props: {} }] }]);
+    const xs = decodeTile(tile)[0]!.getFeatures()[0]!.geometry.coordinates.flat().map((p) => p.x);
+    expect(Math.min(...xs)).toBeLessThan(0);
   });
 });

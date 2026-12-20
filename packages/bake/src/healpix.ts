@@ -41,6 +41,8 @@ export class Healpix {
   private readonly qp: number;
 
   constructor(public readonly lat: LatitudeType = "authalic", public readonly ellipsoid: Ellipsoid = "WGS84") {
+    if (lat !== "authalic" && lat !== "geodetic") throw new Error(`unknown lat "${lat}": use authalic or geodetic`);
+    if (!Object.hasOwn(E2, ellipsoid)) throw new Error(`unknown ellipsoid "${ellipsoid}": use WGS84 or GRS80`);
     this.e2 = E2[ellipsoid];
     this.e = Math.sqrt(this.e2);
     this.qp = this.q(Math.PI / 2);

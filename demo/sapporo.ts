@@ -4,7 +4,6 @@ import { Protocol } from "../.cache/maplibre-gl-equaltiles/src/protocol.ts";
 import { EqualTilesArchive } from "../.cache/maplibre-gl-equaltiles/src/archive.ts";
 import { open } from "@equat/reader";
 import { addEquatBundle } from "@equat/maplibre";
-import { setGridLatitude } from "./authalic.ts";
 
 const here = (p: string) => new URL(p, location.href).href;
 const info = document.getElementById("info")!;
@@ -32,9 +31,9 @@ async function main() {
   const SOURCE_COOP = "https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat";
   const url = new URLSearchParams(location.search).get("file") ?? SOURCE_COOP;
   const archive = await open(new URL(url, location.href).href);
-  // The plugin assumes geodetic; this switches its latitude <-> z steps to the file's `lat` (see authalic.ts).
-  setGridLatitude(archive.latitude as "authalic" | "geodetic" | undefined);
-  const warnings = addEquatBundle(protocol, EqualTilesArchive, "sapporo", archive);
+  const warnings = addEquatBundle(protocol, EqualTilesArchive, "sapporo", archive,
+    // buildings are stored whole in one tile (ET SPEC 5), so each output tile also reads its neighbours
+    { wholeFeatures: true });
   const m: any = archive.getMetadata();
   const h = archive.header;
   info.textContent = `${m.name} (from ${new URL(url, location.href).host}): ${h.numAddressedTiles} tiles, orders ${h.minOrder}..${h.maxOrder}, latitude ${archive.latitude}, ${m.format}` + (warnings.length ? `, WARNINGS: ${warnings.join("; ")}` : "");

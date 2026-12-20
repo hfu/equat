@@ -33,9 +33,9 @@ Measurements are in `documents/notes/stage4-measurements.md`. A draft note for K
 ```bash
 npm install
 npm run build
-node packages/writer/dist/cli.js pack fixtures/osm-mlt-face10/bundle -o out.equat
+node packages/writer/dist/cli.js pack fixtures/osm-mlt-tahiti/bundle -o out.equat
 node packages/writer/dist/cli.js show out.equat
-node packages/writer/dist/cli.js verify out.equat --against fixtures/osm-mlt-face10/bundle
+node packages/writer/dist/cli.js verify out.equat --against fixtures/osm-mlt-tahiti/bundle
 node packages/writer/dist/cli.js unpack out.equat -o unpacked/
 npm test
 

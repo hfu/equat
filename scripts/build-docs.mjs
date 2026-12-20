@@ -9,8 +9,8 @@ const src = (p) => path.join(root, "packages", p, "src/index.ts");
 fs.mkdirSync(path.join(docs, "data/bundle"), { recursive: true });
 fs.mkdirSync(path.join(docs, "vendor"), { recursive: true });
 
-const fx = path.join(root, "fixtures/osm-mlt-face10");
-fs.copyFileSync(path.join(fx, "osm-mlt-face10.equat"), path.join(docs, "data/osm-mlt-face10.equat"));
+const fx = path.join(root, "fixtures/osm-mlt-tahiti");
+fs.copyFileSync(path.join(fx, "osm-mlt-tahiti.equat"), path.join(docs, "data/osm-mlt-tahiti.equat"));
 for (const f of ["index.json", "face10.pmtiles"]) fs.copyFileSync(path.join(fx, "bundle", f), path.join(docs, "data/bundle", f));
 fs.copyFileSync(path.join(root, "fixtures/ATTRIBUTION.md"), path.join(docs, "data/ATTRIBUTION.md"));
 fs.copyFileSync(path.join(root, "demo/index.html"), path.join(docs, "index.html"));

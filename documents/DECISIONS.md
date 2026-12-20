@@ -90,7 +90,7 @@
 ### D5. fixture
 - 取得元: https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm-mlt の `face10.pmtiles`(3,133,070 バイト、
   8,991 タイル、Norder 4–12)と `index.json`。2026-12-20 に取得。
-- `fixtures/osm-mlt-face10/bundle/index.json` は元の index.json から **face10 の項目だけを残した**もの
+- `fixtures/osm-mlt-tahiti/bundle/index.json` は元の index.json から **face10 の項目だけを残した**もの
   (faces を1件、tiles/bytes をそれに合わせて修正)。それ以外のキーは元のまま。
 - データは © OpenStreetMap contributors(ODbL)。`fixtures/ATTRIBUTION.md` に書いた。コードと文書の CC0 は fixtures のデータには及ばない。
 - `tiles.tsv` は元の face10.pmtiles から equat と独立に作った全タイルの SHA-256 一覧(`manifestOfDir`)。
@@ -189,3 +189,5 @@
   (2) `.equat` は段階的に Source Cooperative から読む。札幌ページは既定で Source Cooperative(CORS と Range は確認済み)から読み、取れなければ `docs/data/` の写しにもどる。
   `docs/data/` の `.equat` は**移行期間の後に削除**する。**2026-12-27 以降に削除**(hfu 指示: 1 週間後)。Tahiti の fixture は移行の対象外にするか、Source Cooperative に上げてからにする(hfu に確認中)。Tahiti の fixture は Source Cooperative にまだ無いので、上げるかどうかを hfu に確認してから切り替える。
 - キー名は `lat` で統一(dorayaki の `latitude` とは別。reader は別名を受けない)。
+- **fixture の名前(hfu 指示、2026-12-20)**: `.equat` は面を内蔵する形式なので、`face10` を名前に入れると混乱する。`osm-mlt-face10` を `osm-mlt-tahiti` に改名した(ディレクトリも)。
+  12 ファイル形式の `bundle/face10.pmtiles` は、面ごとのファイルなので名前のまま。

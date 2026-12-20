@@ -33,7 +33,7 @@ async function main() {
   maplibregl.addProtocol("equaltiles", protocol.tile);
 
   // Right: one .equat file. Left: the 12-file form (index.json + face10.pmtiles).
-  const archive = await open(here("data/osm-mlt-face10.equat"));
+  const archive = await open(here("data/osm-mlt-tahiti.equat"));
   setGridLatitude(archive.latitude as "authalic" | "geodetic" | undefined); // both panes use the file's `lat`
   const warnings = addEquatBundle(protocol, EqualTilesArchive, "equat-demo", archive);
   const bundleUrl = here("data/bundle");

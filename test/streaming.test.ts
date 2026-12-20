@@ -8,7 +8,7 @@ import { open } from "@equat/reader";
 import { makeSyntheticBundle } from "./helpers/synthetic.js";
 
 const root = path.resolve(__dirname, "..");
-const fx = path.join(root, "fixtures/osm-mlt-face10");
+const fx = path.join(root, "fixtures/osm-mlt-tahiti");
 const bundle = path.join(fx, "bundle");
 let tmp: string;
 beforeAll(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), "equat-stream-")); });
@@ -65,7 +65,7 @@ describe("streaming directories", () => {
     const out = path.join(tmp, "again.equat");
     const r = await pack({ inputDir: bundle, output: out });
     expect(r).toMatchObject({ tiles: 8991, entries: 5809, contents: 5544 });
-    expect(fs.statSync(out).size).toBe(fs.statSync(path.join(fx, "osm-mlt-face10.equat")).size);
+    expect(fs.statSync(out).size).toBe(fs.statSync(path.join(fx, "osm-mlt-tahiti.equat")).size);
   });
 
   it("leaves no temp files behind, also after a failure", async () => {

@@ -6,7 +6,10 @@ import { PMTiles } from "pmtiles";
 import { faceIxIyToTileId } from "@equat/core";
 import { open as openArchive } from "@equat/reader";
 import { nodeFileSource as nodeSource } from "../packages/reader/src/node.js";
-import { PmtilesFile, compareManifests, manifestOf, manifestOfDir, pack, parseManifest, unpack, verify } from "@equat/writer";
+import { PmtilesFile, compareRows, manifestOf, manifestOfDir, pack, parseManifest, unpack, verify } from "@equat/writer";
+
+async function* iter<T>(a: T[]) { yield* a; }
+const compareManifests = (a: any[], b: any[], problems: string[]) => compareRows(iter(a), iter(b), problems);
 
 const fx = path.resolve(__dirname, "../fixtures/osm-mlt-face10");
 const bundle = path.join(fx, "bundle");
@@ -22,7 +25,7 @@ describe("fixtures", () => {
     const rows = await manifestOfDir(bundle);
     expect(rows.length).toBe(8991);
     const problems: string[] = [];
-    compareManifests(rows, parseManifest(fs.readFileSync(path.join(fx, "tiles.tsv"), "utf8")), problems);
+    await compareManifests(rows, parseManifest(fs.readFileSync(path.join(fx, "tiles.tsv"), "utf8")), problems);
     expect(problems).toEqual([]);
   });
   it("the committed .equat verifies against the manifest", async () => {
@@ -43,7 +46,7 @@ describe("acceptance 1: pack -> unpack keeps every tile byte-for-byte", () => {
     expect(fs.readdirSync(dir).sort()).toEqual(["face10.pmtiles", "index.json"]);
     const a = await manifestOfDir(bundle), b = await manifestOfDir(dir);
     const problems: string[] = [];
-    compareManifests(b, a, problems);
+    await compareManifests(b, a, problems);
     expect(problems).toEqual([]);
     const idx = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"));
     expect(idx).toMatchObject({ lat: "authalic", format: "mlt", minOrder: 4, maxOrder: 12, extent: 4096, tiles: 8991 });
@@ -73,7 +76,8 @@ describe("acceptance 2: reader returns the same bytes as pmtiles.js on the origi
     const pm = new PMTiles(await nodeFileSource(path.join(bundle, "face10.pmtiles")));
     const raw = await PmtilesFile.open(path.join(bundle, "face10.pmtiles"));
     toClose.push(raw);
-    const tiles = await raw.tiles();
+    const tiles: any[] = [];
+    for await (const t of raw.tiles()) tiles.push(t);
     expect(tiles.length).toBe(8991);
     let n = 0;
     for (const t of tiles) {

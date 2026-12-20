@@ -45,27 +45,26 @@ export class PmtilesFile {
     return this.read(this.header.tileDataOffset + t.offset, t.length);
   }
 
-  /** All addressed tiles (runs expanded) with their z/x/y. */
-  async tiles(): Promise<FaceTile[]> {
+  /** Addressed tiles (runs expanded) with their z/x/y, one directory at a time (memory does not grow with the file). */
+  async *tiles(): AsyncGenerator<FaceTile> {
     const h = this.header;
-    const out: FaceTile[] = [];
-    const walk = async (entries: Entry[], depth: number): Promise<void> => {
+    const self = this;
+    async function* walk(entries: Entry[], depth: number): AsyncGenerator<FaceTile> {
       for (const e of entries) {
         if (e.runLength > 0) {
           for (let r = 0; r < e.runLength; r++) {
             const [z, x, y] = tileIdToZxy(e.tileId + r);
-            out.push({ z, x, y, offset: e.offset, length: e.length });
+            yield { z, x, y, offset: e.offset, length: e.length };
           }
         } else {
           if (depth > 3) throw new Error("directories nested too deeply");
-          const raw = decompressSync(await this.read(h.leafDirectoryOffset + e.offset, e.length), h.internalCompression);
-          await walk(deserializeDirectory(raw), depth + 1);
+          const raw = decompressSync(await self.read(h.leafDirectoryOffset + e.offset, e.length), h.internalCompression);
+          yield* walk(deserializeDirectory(raw), depth + 1);
         }
       }
-    };
+    }
     const root = decompressSync(await this.read(h.rootDirectoryOffset, h.rootDirectoryLength), h.internalCompression);
-    await walk(deserializeDirectory(root), 0);
-    return out;
+    yield* walk(deserializeDirectory(root), 0);
   }
 
   close(): Promise<void> {

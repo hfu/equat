@@ -36,9 +36,9 @@ export interface ManifestRow {
 }
 export const rowKey = (r: { face: number; order: number; ix: number; iy: number }): string => `${r.face}/${r.order}/${r.ix}/${r.iy}`;
 export const rowToLine = (r: ManifestRow): string => [r.face, r.order, r.ix, r.iy, r.sha256, r.bytes].join("\t");
-export function parseManifest(text: string): ManifestRow[] {
-  return text.split("\n").filter((l) => l && !l.startsWith("#")).map((l) => {
-    const [face, order, ix, iy, h, bytes] = l.split("\t");
-    return { face: +face!, order: +order!, ix: +ix!, iy: +iy!, sha256: h!, bytes: +bytes! };
-  });
+export function parseManifestLine(l: string): ManifestRow | undefined {
+  if (!l || l.startsWith("#")) return undefined;
+  const [face, order, ix, iy, h, bytes] = l.split("\t");
+  return { face: +face!, order: +order!, ix: +ix!, iy: +iy!, sha256: h!, bytes: +bytes! };
 }
+export const parseManifest = (text: string): ManifestRow[] => text.split("\n").map(parseManifestLine).filter((r): r is ManifestRow => !!r);

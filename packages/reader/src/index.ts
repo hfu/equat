@@ -42,6 +42,7 @@ export class EquatArchive {
   private rootEntries!: Entry[];
   private metadata?: Record<string, any>;
   private leafCache = new Map<number, Promise<Entry[]>>();
+  private leafCacheSizes = new Map<number, number>();
   private etag?: string;
 
   constructor(public source: Source) {}
@@ -103,15 +104,32 @@ export class EquatArchive {
     return idx;
   }
 
+  private readLeaf(entry: Entry, signal?: AbortSignal): Promise<Entry[]> {
+    return this.bytes(this.header.leafOffset + entry.offset, entry.length, signal)
+      .then((b) => decompress(b, this.header.internalCompression))
+      .then(deserializeDirectory);
+  }
+
+  /** Cached leaf directory. The cache holds at most about 100,000 entries (a tile lookup needs a few leaves). */
   private leaf(entry: Entry, signal?: AbortSignal): Promise<Entry[]> {
     let p = this.leafCache.get(entry.offset);
     if (!p) {
-      p = this.bytes(this.header.leafOffset + entry.offset, entry.length, signal)
-        .then((b) => decompress(b, this.header.internalCompression))
-        .then(deserializeDirectory);
+      p = this.readLeaf(entry, signal);
       p.catch(() => this.leafCache.delete(entry.offset));
-      if (this.leafCache.size >= 256) this.leafCache.delete(this.leafCache.keys().next().value!);
       this.leafCache.set(entry.offset, p);
+      this.leafCacheSizes.set(entry.offset, 0);
+      void p.then((es) => {
+        this.leafCacheSizes.set(entry.offset, es.length);
+        let total = 0;
+        for (const n of this.leafCacheSizes.values()) total += n;
+        for (const key of this.leafCache.keys()) {
+          if (total <= 100_000 || this.leafCache.size <= 1) break;
+          if (key === entry.offset) continue;
+          total -= this.leafCacheSizes.get(key) ?? 0;
+          this.leafCache.delete(key);
+          this.leafCacheSizes.delete(key);
+        }
+      }, () => {});
     }
     return p;
   }
@@ -145,7 +163,7 @@ export class EquatArchive {
   async *entries(): AsyncGenerator<Entry> {
     for (const e of this.rootEntries) {
       if (e.runLength > 0) yield e;
-      else for (const l of await this.leaf(e)) yield l;
+      else for (const l of await this.readLeaf(e)) yield l; // not cached: a walk over all leaves must not fill memory
     }
   }
 

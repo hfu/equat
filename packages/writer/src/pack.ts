@@ -1,10 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Compression, TileType } from "pmtiles";
-import { HEADER_LENGTH, ROOT_AREA, buildDirectories, faceIxIyToTileId, tileIdToFaceIxIy, writeHeader, MAX_ORDER } from "@equat/core";
-import type { Entry } from "@equat/core";
+import { HEADER_LENGTH, ROOT_AREA, faceIxIyToTileId, tileIdToFaceIxIy, writeHeader, MAX_ORDER } from "@equat/core";
 import { PmtilesFile } from "./pmtilesFace.js";
-import { compressSync, sha256 } from "./util.js";
+import { ExternalSorter, BufWriter, getU64 } from "./extsort.js";
+import { TILE_REC, assemble, packTiles, tileRecord } from "./tilepack.js";
+import { compressSync, decompressSync } from "./util.js";
 
 export interface PackOptions {
   /** directory with index.json and face{f}.pmtiles */
@@ -14,8 +15,18 @@ export interface PackOptions {
   internalCompression?: number;
   /** [minLon, minLat, maxLon, maxLat]. Default: the whole world. */
   bbox?: [number, number, number, number];
+  /** Where temp files go. Default: next to the output. */
+  tmpDir?: string;
+  /** Memory for sorting, in bytes (split between the sorts). Default 64 MiB */
+  memory?: number;
+  /** false: store every tile even if the same bytes are stored already */
+  dedupe?: boolean;
   /** Max bytes of the compressed root directory. Default 16240 (16384 - 144). Lower it only to test leaf directories. */
   maxRootBytes?: number;
+  /** entries per leaf directory in streaming mode (test hook) */
+  leafSize?: number;
+  /** entries kept in memory before leaf directories are streamed (test hook) */
+  inMemoryEntries?: number;
   log?: (s: string) => void;
 }
 
@@ -31,143 +42,126 @@ const FORMAT_TYPE: Record<string, number> = { mvt: TileType.Mvt, mlt: TileType.M
 /** Keys of a face archive's metadata that carry over into the .equat metadata (the rest is face specific). */
 const FACE_META_KEEP = ["name", "type", "description", "attribution", "version"];
 
-interface Row {
-  id: number;
-  face: number;
-  offset: number;
-  length: number;
-}
-
+/**
+ * Memory use is bounded (about `memory` bytes plus small buffers) however many tiles there are:
+ * tiles go through an external sort, and duplicates are found by sorting hashes on disk.
+ */
 export async function pack(opts: PackOptions): Promise<PackResult> {
   const log = opts.log ?? (() => {});
   const ic = opts.internalCompression ?? Compression.Gzip;
+  const memory = Math.max(1 << 20, Math.floor((opts.memory ?? 64 << 20) / 2));
   const index = JSON.parse(await fs.readFile(path.join(opts.inputDir, "index.json"), "utf8"));
   const listed: number[] = (index.faces ?? []).map((f: any) => f.face);
   const files = new Map<number, PmtilesFile>();
-  for (let f = 0; f < 12; f++) {
-    const p = path.join(opts.inputDir, `face${f}.pmtiles`);
-    const present = await fs.stat(p).then(() => true, () => false);
-    if (present) files.set(f, await PmtilesFile.open(p));
-    else if (listed.includes(f)) throw new Error(`index.json lists face ${f} but ${p} does not exist`);
-  }
-  if (!files.size) throw new Error(`no face{f}.pmtiles in ${opts.inputDir}`);
-
-  // 1. gather rows and check that the faces agree
-  const rows: Row[] = [];
-  let tileType = -1, tileCompression = -1;
-  let vectorLayers: Map<string, any> | undefined;
-  let baseMeta: Record<string, any> = {};
-  for (const [face, file] of files) {
-    const h = file.header;
-    if (tileType >= 0 && (tileType !== h.tileType || tileCompression !== h.tileCompression)) {
-      throw new Error(`face ${face}: tile type/compression differs from the other faces`);
+  const tmp = await fs.mkdtemp(path.join(opts.tmpDir ?? path.dirname(path.resolve(opts.output)), ".equat-tmp-"));
+  try {
+    for (let f = 0; f < 12; f++) {
+      const p = path.join(opts.inputDir, `face${f}.pmtiles`);
+      const present = await fs.stat(p).then(() => true, () => false);
+      if (present) files.set(f, await PmtilesFile.open(p));
+      else if (listed.includes(f)) throw new Error(`index.json lists face ${f} but ${p} does not exist`);
     }
-    tileType = h.tileType;
-    tileCompression = h.tileCompression;
-    const meta = await file.metadata();
-    if (meta.healpix?.face !== undefined && meta.healpix.face !== face) throw new Error(`face${face}.pmtiles says it is face ${meta.healpix.face}`);
-    if (!Object.keys(baseMeta).length) for (const k of FACE_META_KEEP) if (meta[k] !== undefined) baseMeta[k] = meta[k];
-    for (const vl of meta.vector_layers ?? []) {
-      vectorLayers ??= new Map();
-      const cur = vectorLayers.get(vl.id);
-      if (!cur) vectorLayers.set(vl.id, { ...vl, fields: { ...(vl.fields ?? {}) } });
-      else {
-        Object.assign(cur.fields, vl.fields ?? {});
-        if (vl.minzoom !== undefined) cur.minzoom = Math.min(cur.minzoom ?? vl.minzoom, vl.minzoom);
-        if (vl.maxzoom !== undefined) cur.maxzoom = Math.max(cur.maxzoom ?? vl.maxzoom, vl.maxzoom);
+    if (!files.size) throw new Error(`no face{f}.pmtiles in ${opts.inputDir}`);
+
+    // 1. send every tile of every face into an external sort by TileID
+    const sorter = new ExternalSorter({ dir: tmp, recSize: TILE_REC, keySize: 8, memory });
+    let tileType = -1, tileCompression = -1;
+    let vectorLayers: Map<string, any> | undefined;
+    const baseMeta: Record<string, any> = {};
+    for (const [face, file] of files) {
+      const h = file.header;
+      if (tileType >= 0 && (tileType !== h.tileType || tileCompression !== h.tileCompression)) {
+        throw new Error(`face ${face}: tile type/compression differs from the other faces`);
       }
+      tileType = h.tileType;
+      tileCompression = h.tileCompression;
+      const meta = await file.metadata();
+      if (meta.healpix?.face !== undefined && meta.healpix.face !== face) throw new Error(`face${face}.pmtiles says it is face ${meta.healpix.face}`);
+      if (!Object.keys(baseMeta).length) for (const k of FACE_META_KEEP) if (meta[k] !== undefined) baseMeta[k] = meta[k];
+      for (const vl of meta.vector_layers ?? []) {
+        vectorLayers ??= new Map();
+        const cur = vectorLayers.get(vl.id);
+        if (!cur) vectorLayers.set(vl.id, { ...vl, fields: { ...(vl.fields ?? {}) } });
+        else {
+          Object.assign(cur.fields, vl.fields ?? {});
+          if (vl.minzoom !== undefined) cur.minzoom = Math.min(cur.minzoom ?? vl.minzoom, vl.minzoom);
+          if (vl.maxzoom !== undefined) cur.maxzoom = Math.max(cur.maxzoom ?? vl.maxzoom, vl.maxzoom);
+        }
+      }
+      let n = 0;
+      for await (const t of file.tiles()) {
+        if (t.z > MAX_ORDER) throw new Error(`face ${face}: Norder ${t.z} is beyond ${MAX_ORDER}`);
+        await sorter.add(tileRecord(faceIxIyToTileId(face, t.z, t.x, t.y), face, t.offset, t.length));
+        n++;
+      }
+      log(`face ${face}: ${n} tiles`);
     }
-    const faceTiles = await file.tiles();
-    for (const t of faceTiles) {
-      if (t.z > MAX_ORDER) throw new Error(`face ${face}: Norder ${t.z} is beyond ${MAX_ORDER}`);
-      rows.push({ id: faceIxIyToTileId(face, t.z, t.x, t.y), face, offset: t.offset, length: t.length });
+    const fmt = String(index.format ?? "").toLowerCase();
+    if (fmt && FORMAT_TYPE[fmt] !== undefined && FORMAT_TYPE[fmt] !== tileType) {
+      log(`warning: index.json says format "${fmt}" but the faces have tile type ${tileType}`);
     }
-    log(`face ${face}: ${faceTiles.length} tiles`);
-  }
-  rows.sort((a, b) => a.id - b.id);
-  for (let i = 1; i < rows.length; i++) if (rows[i]!.id === rows[i - 1]!.id) throw new Error(`duplicate tile ${rows[i]!.id}`);
-  const fmt = String(index.format ?? "").toLowerCase();
-  if (fmt && FORMAT_TYPE[fmt] !== undefined && FORMAT_TYPE[fmt] !== tileType) {
-    log(`warning: index.json says format "${fmt}" but the faces have tile type ${tileType}`);
-  }
 
-  // 2. write the tile data (in TileID order, identical contents stored once) to a temp file
-  const tmp = `${opts.output}.data.tmp`;
-  const dataFh = await fs.open(tmp, "w");
-  const seen = new Map<string, { offset: number; length: number }>();
-  const entries: Entry[] = [];
-  let dataLen = 0, contents = 0;
-  for (const r of rows) {
-    const bytes = await files.get(r.face)!.tileBytes(r);
-    if (bytes.length !== r.length) throw new Error(`short read in face ${r.face}`);
-    const h = sha256(bytes);
-    let loc = seen.get(h);
-    if (!loc) {
-      loc = { offset: dataLen, length: bytes.length };
-      await dataFh.write(bytes, 0, bytes.length, dataLen);
-      dataLen += bytes.length;
-      contents++;
-      seen.set(h, loc);
+    // 2. write the sorted list to a file; learn the face mask and the order range
+    const orderFile = path.join(tmp, "order.bin");
+    const ow = new BufWriter(await fs.open(orderFile, "w"));
+    let count = 0, firstId = -1, lastId = -1, faceMask = 0;
+    for await (const r of sorter.finish()) {
+      const id = getU64(r, 0);
+      if (id === lastId) throw new Error(`duplicate tile ${id}`);
+      if (count === 0) firstId = id;
+      lastId = id;
+      faceMask |= 1 << r.readUInt32BE(8);
+      await ow.write(r);
+      count++;
     }
-    const prev = entries[entries.length - 1];
-    if (prev && prev.offset === loc.offset && prev.length === loc.length && prev.tileId + prev.runLength === r.id) prev.runLength++;
-    else entries.push({ tileId: r.id, offset: loc.offset, length: loc.length, runLength: 1 });
-  }
-  await dataFh.close();
+    await ow.flush();
+    await ow.fh.close();
+    if (!count) throw new Error("no tiles");
+    const minOrder = tileIdToFaceIxIy(firstId).order, maxOrder = tileIdToFaceIxIy(lastId).order;
 
-  // 3. metadata
-  const first = rows[0]!, last = rows[rows.length - 1]!;
-  let faceMask = 0;
-  for (const r of rows) faceMask |= 1 << r.face;
-  const minOrder = tileIdToFaceIxIy(first.id).order;
-  const maxOrder = tileIdToFaceIxIy(last.id).order;
-  const meta: Record<string, any> = {
-    ...baseMeta,
-    ...index,
-    equaltiles: { spec: "0.1", extent: index.extent ?? 4096, tileY: "up" }
-  };
-  delete meta.healpix;
-  if (vectorLayers) meta.vector_layers = [...vectorLayers.values()];
-  meta.minOrder ??= minOrder;
-  meta.maxOrder ??= maxOrder;
-  const metaBytes = compressSync(new TextEncoder().encode(JSON.stringify(meta)), ic);
+    // 3. store the tiles once each, build the directories
+    const packed = await packTiles({
+      orderFile, count, dir: tmp, memory,
+      dedupe: opts.dedupe === false ? "none" : "content",
+      compress: (b) => compressSync(b, ic), decompress: (b) => decompressSync(b, ic),
+      read: (src, off, len) => files.get(src)!.read(files.get(src)!.header.tileDataOffset + off, len),
+      maxRootBytes: opts.maxRootBytes ?? ROOT_AREA - HEADER_LENGTH,
+      leafSize: opts.leafSize, inMemoryEntries: opts.inMemoryEntries
+    });
 
-  // 4. directories and assembly
-  const dirs = buildDirectories(entries, (b) => compressSync(b, ic), opts.maxRootBytes ?? ROOT_AREA - HEADER_LENGTH);
-  const rootOffset = HEADER_LENGTH;
-  const metadataOffset = rootOffset + dirs.root.length;
-  const leafOffset = metadataOffset + metaBytes.length;
-  const dataOffset = leafOffset + dirs.leaves.length;
-  const [minLon, minLat, maxLon, maxLat] = opts.bbox ?? [-180, -90, 180, 90];
-  const header = writeHeader({
-    rootOffset, rootLength: dirs.root.length,
-    metadataOffset, metadataLength: metaBytes.length,
-    leafOffset, leafLength: dirs.leaves.length,
-    dataOffset, dataLength: dataLen,
-    numAddressedTiles: rows.length, numTileEntries: entries.length, numTileContents: contents,
-    clustered: true, internalCompression: ic, tileCompression, tileType,
-    minOrder, maxOrder, minLon, minLat, maxLon, maxLat,
-    centerOrder: minOrder, centerLon: (minLon + maxLon) / 2, centerLat: (minLat + maxLat) / 2,
-    faceMask
-  });
-  const out = await fs.open(opts.output, "w");
-  await out.write(header);
-  await out.write(dirs.root);
-  await out.write(metaBytes);
-  await out.write(dirs.leaves);
-  const src = await fs.open(tmp, "r");
-  const buf = new Uint8Array(4 << 20);
-  for (let pos = 0; pos < dataLen; ) {
-    const { bytesRead } = await src.read(buf, 0, Math.min(buf.length, dataLen - pos), pos);
-    if (!bytesRead) throw new Error("temp file ended early");
-    await out.write(buf, 0, bytesRead);
-    pos += bytesRead;
+    // 4. metadata, header, output
+    const meta: Record<string, any> = { ...baseMeta, ...index, equaltiles: { spec: "0.1", extent: index.extent ?? 4096, tileY: "up" } };
+    delete meta.healpix;
+    if (vectorLayers) meta.vector_layers = [...vectorLayers.values()];
+    meta.minOrder ??= minOrder;
+    meta.maxOrder ??= maxOrder;
+    const metaBytes = compressSync(new TextEncoder().encode(JSON.stringify(meta)), ic);
+    const rootOffset = HEADER_LENGTH;
+    const metadataOffset = rootOffset + packed.root.length;
+    const leafOffset = metadataOffset + metaBytes.length;
+    const dataOffset = leafOffset + packed.leavesLength;
+    const [minLon, minLat, maxLon, maxLat] = opts.bbox ?? [-180, -90, 180, 90];
+    const header = writeHeader({
+      rootOffset, rootLength: packed.root.length,
+      metadataOffset, metadataLength: metaBytes.length,
+      leafOffset, leafLength: packed.leavesLength,
+      dataOffset, dataLength: packed.dataLength,
+      numAddressedTiles: packed.numTiles, numTileEntries: packed.numEntries, numTileContents: packed.numContents,
+      clustered: true, internalCompression: ic, tileCompression, tileType,
+      minOrder, maxOrder, minLon, minLat, maxLon, maxLat,
+      centerOrder: minOrder, centerLon: (minLon + maxLon) / 2, centerLat: (minLat + maxLat) / 2,
+      faceMask
+    });
+    await assemble(opts.output, [
+      header, packed.root, metaBytes,
+      ...(packed.leavesFile ? [{ file: packed.leavesFile, length: packed.leavesLength }] : []),
+      { file: packed.dataFile, length: packed.dataLength }
+    ]);
+    const bytes = dataOffset + packed.dataLength;
+    log(`wrote ${opts.output}: ${packed.numTiles} tiles, ${packed.numEntries} entries, ${packed.numContents} contents, ${packed.numLeaves} leaves, ${bytes} bytes`);
+    return { tiles: packed.numTiles, entries: packed.numEntries, contents: packed.numContents, leaves: packed.numLeaves, bytes };
+  } finally {
+    for (const f of files.values()) await f.close();
+    await fs.rm(tmp, { recursive: true, force: true });
   }
-  await src.close();
-  await out.close();
-  await fs.rm(tmp);
-  for (const f of files.values()) await f.close();
-  const bytes = dataOffset + dataLen;
-  log(`wrote ${opts.output}: ${rows.length} tiles, ${entries.length} entries, ${contents} contents, ${dirs.numLeaves} leaves, ${bytes} bytes`);
-  return { tiles: rows.length, entries: entries.length, contents, leaves: dirs.numLeaves, bytes };
 }

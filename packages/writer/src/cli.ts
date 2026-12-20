@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-import { pack, unpack, verify, show, manifestOf, manifestText } from "./index.js";
+import { pack, unpack, verify, show, equatRows } from "./index.js";
+import { rowToLine } from "./util.js";
 import { compressionFromName } from "./util.js";
 
 const USAGE = `equat: EqualTiles Package tool (experimental)
 
   equat pack   <bundle-dir> -o <file.equat> [--compression gzip|none|brotli] [--bbox w,s,e,n]
-  equat unpack <file.equat> -o <dir>
+               [--tmp-dir <dir>] [--memory <MiB>]
+  equat unpack <file.equat> -o <dir> [--tmp-dir <dir>] [--memory <MiB>]
   equat verify <file.equat> [--against <bundle-dir>] [--manifest <tiles.tsv>]
   equat show   <file.equat|url> [--hashes]
 `;
@@ -18,7 +20,7 @@ function parse(argv: string[]): { pos: string[]; opt: Record<string, string | tr
     if (a === "-o") opt.o = argv[++i]!;
     else if (a.startsWith("--")) {
       const next = argv[i + 1];
-      if (next !== undefined && !next.startsWith("-") && ["compression", "bbox", "against", "manifest"].includes(a.slice(2))) opt[a.slice(2)] = argv[++i]!;
+      if (next !== undefined && !next.startsWith("-") && ["compression", "bbox", "against", "manifest", "tmp-dir", "memory"].includes(a.slice(2))) opt[a.slice(2)] = argv[++i]!;
       else opt[a.slice(2)] = true;
     } else pos.push(a);
   }
@@ -35,13 +37,14 @@ async function main(): Promise<number> {
       const bbox = typeof opt.bbox === "string" ? (opt.bbox.split(",").map(Number) as [number, number, number, number]) : undefined;
       await pack({
         inputDir: pos[0], output: opt.o, bbox, log,
-        internalCompression: typeof opt.compression === "string" ? compressionFromName(opt.compression) : undefined
+        internalCompression: typeof opt.compression === "string" ? compressionFromName(opt.compression) : undefined,
+        tmpDir: opt["tmp-dir"] as string | undefined, memory: opt.memory ? Number(opt.memory) * 1048576 : undefined
       });
       return 0;
     }
     case "unpack": {
       if (!pos[0] || typeof opt.o !== "string") break;
-      await unpack({ input: pos[0], outputDir: opt.o, log });
+      await unpack({ input: pos[0], outputDir: opt.o, log, tmpDir: opt["tmp-dir"] as string | undefined, memory: opt.memory ? Number(opt.memory) * 1048576 : undefined });
       return 0;
     }
     case "verify": {
@@ -53,7 +56,10 @@ async function main(): Promise<number> {
     }
     case "show": {
       if (!pos[0]) break;
-      if (opt.hashes) process.stdout.write(manifestText(await manifestOf(pos[0])));
+      if (opt.hashes) {
+        process.stdout.write("# face\torder\tix\tiy\tsha256\tbytes\n");
+        for await (const r of equatRows(pos[0])) process.stdout.write(rowToLine(r) + "\n");
+      }
       else console.log(await show(pos[0]));
       return 0;
     }

@@ -37,6 +37,7 @@ npm install && npm run build && npm test
   - 未了の小項目: bounds の自動計算(D3)、リーフ境界を面に合わせる(D4)
 - [x] 段階2: MapLibre GL JS での表示(2026-12-20)。`packages/maplibre/`、`docs/` のデモ(`npm run docs`、`node scripts/serve.mjs docs`)。
   Mercator と globe で .equat と12ファイル形式のキャンバスが画素単位で一致(D9)。GitHub Pages は未有効化(hfu の確認待ち)。
-- [ ] 段階2.5(hfu 指示): pack/unpack/verify を一時ファイルによる逐次処理にする(D10)。実装前に tippecanoe と go-pmtiles のソースを確認
+- [x] 段階2.5(hfu 指示): pack/unpack/verify を一時ファイルによる逐次処理にした(D10)。tippecanoe・go-pmtiles のソースを確認済み。
+  RSS は旧版より小さいが一定ではない(4.2M タイルで 238 MB)。3,100万タイル級は未測定。
 - [ ] 段階3: Web Mercator PMTiles からの bake
 - [ ] 段階4: 測定と提案の準備

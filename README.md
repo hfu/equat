@@ -21,7 +21,7 @@ It is not a separate standard, and everything here may change.
 - `docs/`: a demo that shows the `.equat` file and the 12-file form side by side (Mercator and globe).
   Build it with `npm run docs`, serve it with `node scripts/serve.mjs docs` (the server must support HTTP Range).
 
-Not yet: baking from Web Mercator tiles, measurements. `pack` keeps the tile list in memory, so it suits small bundles only for now.
+Not yet: baking from Web Mercator tiles, measurements. `pack`, `unpack` and `verify` use temp files and an external sort, so memory use grows slowly with bundle size (see `documents/DECISIONS.md`, D10). Options: `--tmp-dir`, `--memory <MiB>`.
 
 ## Use
 

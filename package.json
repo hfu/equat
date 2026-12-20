@@ -3,14 +3,22 @@
   "private": true,
   "type": "module",
   "license": "CC0-1.0",
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "build": "tsc -b packages/core packages/reader packages/writer",
-    "typecheck": "tsc -b packages/core packages/reader packages/writer",
-    "test": "vitest run"
+    "build": "tsc -b packages/core packages/reader packages/writer packages/maplibre",
+    "typecheck": "tsc -b packages/core packages/reader packages/writer packages/maplibre",
+    "test": "vitest run",
+    "docs": "sh scripts/fetch-plugin.sh && node scripts/build-docs.mjs"
   },
   "devDependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "@maplibre/mlt": "^1.6.1",
     "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "maplibre-gl": "^6.23.0",
+    "pbf": "^5.2.1",
     "typescript": "^5.6.0",
     "vitest": "^3.0.0"
   }

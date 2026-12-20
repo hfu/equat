@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>equat demo: one .equat file and the 12-file form, side by side</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<style>
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, sans-serif; }
+  header { padding: 6px 10px; border-bottom: 1px solid #ccc; }
+  header p { margin: 2px 0; }
+  .maps { display: flex; height: calc(100% - 92px); }
+  .pane { position: relative; flex: 1; border-left: 1px solid #888; }
+  .pane > div { position: absolute; inset: 0; }
+  .label { position: absolute; z-index: 2; top: 6px; left: 6px; background: #fffc; padding: 2px 6px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <p><b>equat</b>: an experiment, input for the EqualTiles spec (Kenji Yoshida). Left: 12-file form (<code>face10.pmtiles</code> + <code>index.json</code>). Right: the same bundle as one <code>.equat</code> file.
+  Projection: <select id="projection"><option>mercator</option><option>globe</option></select>
+  <button onclick="compare()">Compare canvases</button></p>
+  <p id="info">loading…</p>
+  <p>Result: <code id="result">-</code></p>
+  <p style="font-size:12px">Data: © OpenStreetMap contributors (ODbL), baked by Kenji Yoshida. Drawn with maplibre-gl-equaltiles (MIT, yuiseki) and MapLibre GL JS.</p>
+</header>
+<div class="maps">
+  <div class="pane"><span class="label">12 files</span><div id="left"></div></div>
+  <div class="pane"><span class="label">.equat</span><div id="right"></div></div>
+</div>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

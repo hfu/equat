@@ -77,11 +77,12 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
         if (vl.maxzoom !== undefined) cur.maxzoom = Math.max(cur.maxzoom ?? vl.maxzoom, vl.maxzoom);
       }
     }
-    for (const t of await file.tiles()) {
+    const faceTiles = await file.tiles();
+    for (const t of faceTiles) {
       if (t.z > MAX_ORDER) throw new Error(`face ${face}: Norder ${t.z} is beyond ${MAX_ORDER}`);
       rows.push({ id: faceIxIyToTileId(face, t.z, t.x, t.y), face, offset: t.offset, length: t.length });
     }
-    log(`face ${face}: ${(await file.tiles()).length} tiles`);
+    log(`face ${face}: ${faceTiles.length} tiles`);
   }
   rows.sort((a, b) => a.id - b.id);
   for (let i = 1; i < rows.length; i++) if (rows[i]!.id === rows[i - 1]!.id) throw new Error(`duplicate tile ${rows[i]!.id}`);

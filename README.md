@@ -17,7 +17,11 @@ It is not a separate standard, and everything here may change.
 - `@equat/reader`: `open(url | path | File)`, `getTile(face, order, ix, iy)`, `getIndex()`
 - Tests with a small real bundle (face 10 of `equaltiles-osm-mlt`, 8,991 tiles)
 
-Not yet: MapLibre demo, baking from Web Mercator tiles, measurements.
+- `@equat/maplibre`: a thin bridge to [maplibre-gl-equaltiles](https://github.com/yuiseki/maplibre-gl-equaltiles) (MIT)
+- `docs/`: a demo that shows the `.equat` file and the 12-file form side by side (Mercator and globe).
+  Build it with `npm run docs`, serve it with `node scripts/serve.mjs docs` (the server must support HTTP Range).
+
+Not yet: baking from Web Mercator tiles, measurements. `pack` keeps the tile list in memory, so it suits small bundles only for now.
 
 ## Use
 
@@ -47,6 +51,7 @@ a Web Mercator reader would place the tiles wrongly.
 - `fixtures/`: the data is © OpenStreetMap contributors (ODbL). See [fixtures/ATTRIBUTION.md](fixtures/ATTRIBUTION.md).
   CC0 applies to code and documents, not to the data in `fixtures/`.
 - Dependency: [pmtiles](https://github.com/protomaps/PMTiles) (BSD-3-Clause).
+- `docs/demo.js` contains maplibre-gl-equaltiles (MIT) and other libraries; see `docs/THIRD_PARTY_NOTICES.md`.
 
 ## Acknowledgments
 

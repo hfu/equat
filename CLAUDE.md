@@ -23,7 +23,7 @@
 
 ## 構成
 `packages/core`(ヘッダ・TileID・ディレクトリ)、`packages/writer`(CLI)、`packages/reader`、`fixtures/`、`test/`、`documents/`。
-`packages/maplibre/`、`docs/`、bake は段階1の合格後。
+`packages/maplibre`(薄い接続層)、`demo/`(デモのソース)、`docs/`(ビルド済みデモ。`npm run docs` で作る)。bake は段階3。
 
 ## 開発
 ```bash
@@ -35,6 +35,8 @@ npm install && npm run build && npm test
 - [x] 段階1: 仕様 0.1 草案、core、writer(pack/unpack/verify/show)、reader、fixtures(2026-12-20)
   - 合格条件 1(往復でタイル一致)、2(reader が pmtiles.js と同じバイト列)、3(TileID の境目)、4(PMTiles reader が Wrong magic number)を試験で確認。
   - 未了の小項目: bounds の自動計算(D3)、リーフ境界を面に合わせる(D4)
-- [ ] 段階2: MapLibre GL JS での表示(`packages/maplibre/`, docs/ デモ)
+- [x] 段階2: MapLibre GL JS での表示(2026-12-20)。`packages/maplibre/`、`docs/` のデモ(`npm run docs`、`node scripts/serve.mjs docs`)。
+  Mercator と globe で .equat と12ファイル形式のキャンバスが画素単位で一致(D9)。GitHub Pages は未有効化(hfu の確認待ち)。
+- [ ] 段階2.5(hfu 指示): pack/unpack/verify を一時ファイルによる逐次処理にする(D10)。実装前に tippecanoe と go-pmtiles のソースを確認
 - [ ] 段階3: Web Mercator PMTiles からの bake
 - [ ] 段階4: 測定と提案の準備

@@ -2,6 +2,38 @@
 
 作業中に決めたことと理由。新しいものを上に足す。
 
+## 2026-12-20 段階2
+
+### D8. MapLibre への接続
+- `maplibre-gl-equaltiles`(MIT、yuiseki)は **npm に未公開**(404)。コミット `24e2fcc` に固定し、`scripts/fetch-plugin.sh` で
+  `.cache/`(git 管理外)に取得する。git 依存にすると `files: ["build"]` のせいで src が入らず、ビルド物も無いため使えなかった。
+- 読み取りの差し替え口は `EqualTilesArchive` の `readTile` と `index`。ただし **`Protocol` のコンストラクタと `bundles` の個別設定からは除かれている**。
+  そこで `new Protocol({ workers: 0 })` ＋ `protocol.add(new EqualTilesArchive(name, { index, readTile }))` を使う。**プラグインの変更は不要**だったので、
+  yuiseki さんへの提案の下書きは作っていない。
+- `readTile` は「タイル圧縮を外したバイト列」を期待する(`readRaw` の説明、pmtiles.js の `getZxy` と同じ)ので、`getTile(..., {decompress:true})` を渡す。
+- 制約: `workers: 0` はタイル生成をメインスレッドで行う。関数を Worker に渡せないため。Worker 側で reader を作る方式は、プラグインの変更が要る
+  (`createWorkerHandler` の `makeBackend` に口はある)。重い束で困ったら下書きを `documents/notes/` に置く。今回の小さな束では問題なし。
+- `packages/maplibre` はプラグインを import しない(構造的な型だけ)。`equatArchiveOptions(archive)` と `addEquatBundle(protocol, EqualTilesArchive, name, archive)` の2つだけ。
+- maplibre-gl 6 は ESM のみで、worker ファイルを自分の隣から探す。esbuild で束ねると Worker が見つからないので、`docs/vendor/` にそのままコピーして外部 import にした。
+- プラグインのソースは demo.js に束ねる(MIT)。`docs/THIRD_PARTY_NOTICES.md` にライセンス全文を入れる(`scripts/build-docs.mjs` が作る)。
+- デモのデータ: face 10 は南太平洋(Tahiti 付近、経度 -149.3、緯度 -17.7 に order 12 のタイルがある)。そこを初期表示にした。
+- `scripts/serve.mjs`: HTTP Range に対応した静的サーバ(python の http.server は Range 非対応で、pmtiles が失敗する)。
+
+### D9. 段階2の合格確認
+- ブラウザ(Claude のブラウザペイン)で左=12ファイル形式、右=.equat を同じ位置に表示し、キャンバスのピクセルを比較(`compare()`)。
+  - Mercator z9.5: 1,381,744 画素中、差のある画素 0(地物の画素 359,707)
+  - globe z5.5: 差 0(地物 3,497)/ globe z9.5: 差 0(地物 359,796)
+- コンソールのエラーなし。
+- 限界: 1 つの面(face 10)・1 つの場所・Chromium 系のブラウザ1つだけで確認。
+
+### D10. 方針: pack / unpack / verify のメモリ(hfu の指示 2026-12-20)
+- dwg7 は資源の限られた環境を重視する。全タイルをメモリに持つ現在の pack(段階1)は、数千万タイルの束に向かない。
+  段階4で全体束を扱う前に、**一時ファイルを使う逐次処理**に直す(段階2の後)。
+- 案: `(id, face, offset, length)` を固定長レコードで一時ファイルに書き、外部ソートで TileID 順にする。重複排除は切り詰めたハッシュの
+  ソート済み一時ファイル、ディレクトリとリーフは逐次書き出し、unpack もタイルを逐次書き込みにする。
+- hfu の指摘: tippecanoe(felt/tippecanoe)や go-pmtiles が同様にしている。**実装前にソースを読んで確かめ、設計に反映する**(今は記憶と推測のみ。未確認)。
+- 目標: 3,100万タイル級でも、メモリ使用量が束の大きさにほぼよらないこと(上限を決めて試験する)。
+
 ## 2026-12-20 段階1
 
 ### D1. 仕様の食い違い: 緯度の種類のキー名は `lat`(`latitude` ではない)
@@ -47,8 +79,7 @@
 - `bytesToHeader` は先頭の7バイトを検査せず `specVersion` を読むだけで、equat の先頭127バイトをそのまま読める
   (試験 `core.test.ts` で固定。pmtiles を更新したときにここで気づける)。
 - `deserializeDirectory` は pmtiles が公開していないので PMTiles 付録 A.2 から自分で書いた(`readVarint`/`findTile` は pmtiles を使用)。
-- pack はタイル一覧をメモリに持つ。数千万タイル級の束(Hugging Face の全体は約 3,100 万)では大きなメモリが要る。
-  段階1では小さな束のみを対象とし、必要になったら外部ソートに替える。
+- pack はタイル一覧をメモリに持つ(unpack・verify も)。段階1では小さな束のみが対象。**D10 で外部ソート方式に直す方針を決めた。**
 - 同じ内容のタイルは SHA-256 で判定して1つだけ保存(面をまたぐ重複も含む)。連続する TileID で同じ内容なら run にまとめる。
 - 元の PMTiles 側のヒルベルト順から equat の Z 順へ並べ替えるため、エントリ数は 5,777 → 5,809 と少し増えた(同じタイル数 8,991、内容数 5,544)。段階4で比較する。
 - npm の名前空間 `@equat/*` は未確認・未公開。全パッケージ `"private": true`。

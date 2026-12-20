@@ -173,3 +173,6 @@
   ログインと認証情報にはエージェントは触れない。アップロードの直前に「何を・どこへ」を示して確認を取ってから実行する(外部への操作のため)。
   hfu は `smartmaps/foil4gr1` に上げる方針も述べたが、それが何か(リポジトリか、Source Cooperative のプロダクトか)は**未確認**。確認するまで何も上げない。
   別のセッション(dorayaki)も同時に上げているとのことなので、同じ場所への重ね書きにならないよう、実行前に宛先を確認する。
+- **アップロード済み(2026-12-20、hfu の承認後)**: `fixtures/sapporo/sapporo-station.equat`(2,178,967 B、`lat: "geodetic"`)を
+  `s3://smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat`(https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat)に置いた。
+  宛先は事前に一覧で空を確認。出所明示(国土地理院タイル由来の再配布条件)はメタデータの `attribution` に入っている。キー名は `lat` に統一(dorayaki の `latitude` は別表記)。

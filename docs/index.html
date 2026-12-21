@@ -1,29 +1,51 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>equat demo: one .equat file and the 12-file form, side by side</title>
-<link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="site.css">
-<style>
-  .pane { flex: 1; border-left: 1px solid #ffffff33; }
-  .maps { display: flex; height: calc(100% - 118px); }
-</style>
-</head>
-<body>
-<header>
-  <p><b>equat</b>: an experiment, input for the EqualTiles spec (Kenji Yoshida). Left: 12-file form (<code>face10.pmtiles</code> + <code>index.json</code>). Right: the same bundle as one <code>.equat</code> file.
-  Projection: <select id="projection"><option>mercator</option><option>globe</option></select>
-  <button onclick="compare()">Compare canvases</button></p>
-  <p id="info">loading…</p>
-  <p>Result: <code id="result">-</code></p>
-  <p class="credit">Data: © OpenStreetMap contributors (ODbL), baked by Kenji Yoshida. Drawn with maplibre-gl-equaltiles (MIT, yuiseki) and MapLibre GL JS.</p>
-</header>
-<div class="maps">
-  <div class="pane"><span class="label">12 files</span><div id="left"></div></div>
-  <div class="pane"><span class="label">.equat</span><div id="right"></div></div>
-</div>
-<script type="module" src="demo.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>equat: one EqualTiles bundle, one file</title>
+    <meta name="description" content="An experiment: pack one EqualTiles bundle (index.json plus up to 12 PMTiles files) into a single .equat file. Pronounced equate." />
+    <link rel="icon" href="data:," />
+    <style>
+      :root { color-scheme: dark; font: 16px/1.6 system-ui, sans-serif; }
+      body { margin: 0; min-height: 100vh; color: #eef0ea; background: radial-gradient(ellipse at 80% 0%, #243a52 0, transparent 40%), #141917; }
+      main { max-width: 860px; margin: 0 auto; padding: 9vh 16px 48px; }
+      h1 { margin: 0; font-size: clamp(40px, 9vw, 68px); line-height: 1; letter-spacing: -0.04em; }
+      .lead { max-width: 40em; margin: 16px 0 0; font-size: clamp(17px, 2.6vw, 21px); color: #f0c27f; }
+      h2 { margin: 30px 0 10px; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: #aeb9b0; }
+      .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+      .card { padding: 14px 16px; border: 1px solid #ffffff22; border-radius: 10px; background: #ffffff0a; }
+      .card h3 { margin: 0 0 4px; font-size: 19px; }
+      .card p { margin: 6px 0 0; font-size: 14px; color: #cfd5cd; }
+      .card .credit { font-size: 11px; line-height: 1.45; color: #98a39a; overflow-wrap: anywhere; }
+      a { color: #f0c27f; }
+      footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid #ffffff1c; font-size: 12px; color: #98a39a; }
+    </style>
+  </head>
+  <body>
+  <main>
+    <h1>equat</h1>
+    <p class="lead">One EqualTiles bundle, one file.</p>
+    <p>Pronounced "equate" (/ɪˈkweɪt/, エクエート), short for <i>equate</i>. EqualTiles (HEALPix equal-area tiles, by Kenji Yoshida) is distributed as <code>index.json</code> plus up to 12 PMTiles files, one per HEALPix face. equat tries a single-file form, <code>.equat</code>, that keeps the PMTiles v3 file structure. It is an experiment, made to give input to the EqualTiles specification. It is not a separate standard.</p>
+
+    <h2>Demos</h2>
+    <ul class="cards">
+      <li class="card">
+        <h3><a href="sapporo.html">Sapporo station area</a></h3>
+        <p>One baked <code>.equat</code> file (about 2 MB), made by <code>equat bake</code> from Web Mercator tiles, orders 11&ndash;14, MLT.</p>
+        <p class="credit">Data: 国土地理院最適化ベクトルタイルを加工した bvmap-koicha (dwg7)</p>
+      </li>
+      <li class="card">
+        <h3><a href="tahiti.html">Tahiti: .equat and 12 files, side by side</a></h3>
+        <p>The same bundle in both forms, drawn side by side. Compare the canvases: they should match.</p>
+        <p class="credit">Data: © OpenStreetMap contributors (ODbL), baked by Kenji Yoshida</p>
+      </li>
+    </ul>
+
+    <h2>Read</h2>
+    <p><a href="https://github.com/hfu/equat">Repository</a> · <a href="https://github.com/hfu/equat/blob/main/documents/SPEC.md">Spec draft</a> · <a href="https://github.com/hfu/equat/blob/main/documents/DECISIONS.md">Decisions and reasons</a></p>
+
+    <footer>Drawn with maplibre-gl-equaltiles (MIT, yuiseki) and MapLibre GL JS. Code and documents: CC0-1.0.</footer>
+  </main>
+  </body>
 </html>

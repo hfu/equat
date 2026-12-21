@@ -27,8 +27,8 @@ const style: ML.StyleSpecification = {
 async function main() {
   const protocol = new Protocol({ workers: 0, prefetch: false });
   maplibregl.addProtocol("equaltiles", protocol.tile);
-  // Data is read from Source Cooperative (D14). `?file=` takes another URL, for example the authalic file.
-  const SOURCE_COOP = "https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat";
+  // Data is read from Source Cooperative (D14). `?file=` takes another URL, for example an older file.
+  const SOURCE_COOP = "https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/authalic-whole-2026-12-20.equat";
   const url = new URLSearchParams(location.search).get("file") ?? SOURCE_COOP;
   const archive = await open(new URL(url, location.href).href);
   const warnings = addEquatBundle(protocol, EqualTilesArchive, "sapporo", archive,

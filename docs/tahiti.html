@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>equat demo: Tahiti, one .equat file and the 12-file form, side by side</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="site.css">
+<style>
+  .pane { flex: 1; border-left: 1px solid #ffffff33; }
+  .maps { display: flex; height: calc(100% - 118px); }
+</style>
+</head>
+<body>
+<header>
+  <p><a href="index.html">equat</a>: an experiment, input for the EqualTiles spec (Kenji Yoshida). Left: 12-file form (<code>face10.pmtiles</code> + <code>index.json</code>). Right: the same bundle as one <code>.equat</code> file.
+  Projection: <select id="projection"><option>mercator</option><option>globe</option></select>
+  <button onclick="compare()">Compare canvases</button></p>
+  <p id="info">loading…</p>
+  <p>Result: <code id="result">-</code></p>
+  <p class="credit">Data: © OpenStreetMap contributors (ODbL), baked by Kenji Yoshida. Drawn with maplibre-gl-equaltiles (MIT, yuiseki) and MapLibre GL JS.</p>
+</header>
+<div class="maps">
+  <div class="pane"><span class="label">12 files</span><div id="left"></div></div>
+  <div class="pane"><span class="label">.equat</span><div id="right"></div></div>
+</div>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

@@ -14,6 +14,7 @@ for (const f of ["index.json", "face10.pmtiles"]) fs.copyFileSync(path.join(fx, 
 fs.copyFileSync(path.join(root, "fixtures/ATTRIBUTION.md"), path.join(docs, "data/ATTRIBUTION.md"));
 fs.copyFileSync(path.join(root, "demo/index.html"), path.join(docs, "index.html"));
 fs.copyFileSync(path.join(root, "demo/sapporo.html"), path.join(docs, "sapporo.html"));
+fs.copyFileSync(path.join(root, "demo/tahiti.html"), path.join(docs, "tahiti.html"));
 fs.copyFileSync(path.join(root, "demo/site.css"), path.join(docs, "site.css"));
 
 await build({

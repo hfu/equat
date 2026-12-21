@@ -2,6 +2,8 @@
 
 **An experiment: pack one EqualTiles bundle into a single file.**
 
+Pronounced "equate" (/ɪˈkweɪt/, エクエート), short for *equate* — not "equat" as in *aquat*. The name is about making tiles equal: one EqualTiles bundle, one file.
+
 EqualTiles (HEALPix equal-area tiles, by Kenji Yoshida) is distributed today as `index.json` plus up to
 12 PMTiles files, one per HEALPix face. This repository tries a single-file form, `.equat`, that keeps the
 PMTiles v3 file structure. It is made to give input to the EqualTiles specification, which belongs to Kenji Yoshida.

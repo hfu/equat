@@ -6,7 +6,15 @@ export const sha256 = (b: Uint8Array): string => createHash("sha256").update(b).
 
 export function compressSync(data: Uint8Array, c: number): Uint8Array {
   if (c === Compression.None) return data;
-  if (c === Compression.Gzip) return zlib.gzipSync(data, { level: 9, mtime: 0 } as any);
+  if (c === Compression.Gzip) {
+    const out = zlib.gzipSync(data, { level: 9, mtime: 0 } as any);
+    // Normalize the gzip header OS byte (byte 9) to 255 (unknown).
+    // Node's bundled zlib writes a platform-dependent value there
+    // (3 on Linux, 19 on macOS), which made pack output differ by
+    // platform in exactly those bytes. See dwg7/mix#94.
+    if (out.length > 9) out[9] = 255;
+    return out;
+  }
   if (c === Compression.Brotli) return zlib.brotliCompressSync(data);
   throw new Error(`cannot write compression ${c}`);
 }

@@ -177,6 +177,17 @@ export class EquatArchive {
   }
 }
 
+/**
+ * HTTP source for an .equat file. Chromium queues concurrent Range requests to one URL behind its HTTP cache
+ * (seconds on a first view), so it is told not to use that cache there. pmtiles does this on Windows only.
+ */
+export function httpSource(url: string): FetchSource {
+  const source = new FetchSource(url);
+  const ua: string = (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent ?? "";
+  if (/Chrome|Chromium|Edg|OPR/.test(ua)) source.chromeWindowsNoCache = true; // the name is pmtiles'; it means `cache: "no-store"`
+  return source;
+}
+
 export type OpenInput = string | URL | Blob | Source;
 
 /** Open an .equat file from an http(s) URL, a local path (Node), a File/Blob, or a pmtiles Source. */
@@ -184,7 +195,7 @@ export async function open(input: OpenInput): Promise<EquatArchive> {
   let source: Source;
   if (typeof input === "string" || input instanceof URL) {
     const s = String(input);
-    if (/^https?:\/\//i.test(s)) source = new FetchSource(s);
+    if (/^https?:\/\//i.test(s)) source = httpSource(s);
     else source = await (await import("./node.js")).nodeFileSource(s.replace(/^file:\/\//, ""));
   } else if (typeof Blob !== "undefined" && input instanceof Blob) {
     source = new FileSource(input as File);

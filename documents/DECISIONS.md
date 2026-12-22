@@ -212,3 +212,14 @@
 - **アップロード済み(2026-12-20、hfu 指示)**: 建物を切らない版の札幌(`fixtures/sapporo/sapporo-station.equat`、2,059,766 B、`lat: "authalic"`)を
   `s3://smartmaps/foil4gr1/equat/sapporo/authalic-whole-2026-12-20.equat` に置いた。宛先の名前が空いていることを確認し、上げた後にバイト一致を確かめた。札幌ページの既定をこのファイルに切り替えた。
   以前の 2 ファイル(建物を切った版)は残している。
+
+## D16 dwg7/yotei からのフィードバック(2026-12-23)
+yotei で標高(hpxd)を .equat にして公開した経験の 6 点。コードで確かめて、次のようにした。yotei のコードは写していない。
+1. **HTTP 読み出しの遅さ(対応)**: pmtiles の `FetchSource` は `cache: "no-store"` を Windows の Chromium にしか付けない。`httpSource` を reader に置き、OS を問わず Chromium に付ける(`open(url)` が使う。`open(source)` で差し替えもできる)。
+   実測(この mac、data.source.coop): 同時の Range 30 本は 5.1〜7.3 秒 → 0.65〜1.6 秒(各 3 回)。札幌ページの 7 リクエストは 3.8 秒 → 1.25 秒(各 1 回)。Chromium では再訪時も HTTP キャッシュを使わなくなる。
+2. **まとめ読み(SPEC に注記のみ)**: 先読みや束ね読みの API は、最小のデモを優先する方針により後で。yotei の実測(30→16 リクエストなど)は未再現。
+3. **pack の bounds(対応)**: `--bbox` が無ければ index.json の `bounds`、次に face ヘッダの和、どちらも使えなければ全球(警告を出す)。値は範囲と大小を検査する(日付変更線をまたぐ値は使わない)。
+   Kenji さんの fixture の face ヘッダは並びが不正(D3)なので、全球のままになる。タイルからの自動計算は未了。
+4. **`layers` 必須の文言(SPEC を修正)**: 層はベクトルの束だけ。標高・ラスタの束は省く。
+5. **hpxd の祖先(SPEC に注記)**: 親からの差分で持つ形式は、復号に祖先が要る。
+6. **worker 内で .equat を開く経路(保留)**: `readTile` が関数なので今は `workers: 0` が必須。大きいデータでの影響は測っていない。

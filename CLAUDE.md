@@ -47,3 +47,4 @@ npm install && npm run build && npm test
 - 方針(hfu): まず最小限のデモを作り、最適化はそれから。`.equat` の置き場は Source Cooperative(アップロードは hfu のログイン後にエージェントが、実行前に確認して)。
 - [x] authalic 対応(2026-12-20): ビルド時にプラグインの写しへパッチ(D14)。サイトの見た目は dorayaki に合わせる。`.equat` は Source Cooperative から読む。`docs/data/` の写しとフォールバックは 2026-12-20 に削除した(hfu 指示)。
 - [x] EqualTiles SPEC `e20f792` への追従(2026-12-20): プラグインを `f78f77f` に更新(自前パッチは削除)、`lat` / `ellipsoid` の不正値はエラー、建物は切らずに重心のタイルへ(D15)。
+- [x] yotei のフィードバック(2026-12-23): Chromium の HTTP 読み出し、pack の bounds、SPEC の文言(D16)。まとめ読みと worker 対応は後で。

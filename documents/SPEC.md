@@ -134,7 +134,8 @@ Required:
 - `equaltiles`: `{ "spec": "0.1", "extent": 4096, "tileY": "up" }`. This is the `healpix` section
   of ET SPEC section 6 without `face` (the face comes from the TileID).
 - The keys of ET SPEC section 7 (`index.json`): `made`, `source`, `attribution`, `layers`, `format`,
-  `minOrder`, `maxOrder`. For raster and elevation bundles also `kind`, `encoding`, `width`.
+  `minOrder`, `maxOrder`. `layers` is for vector bundles only: raster and elevation bundles have no layers and omit it.
+  Raster and elevation bundles also have `kind`, `encoding`, `width`.
 - `vector_layers` when the tile type is MVT or MLT (as in PMTiles v3 section 5).
 
 Recommended:
@@ -189,6 +190,15 @@ In the 12-file form, a tile is `z = Norder, x = ix, y = iy` (ET SPEC section 6).
 2. If bit `face` of the face mask is 0, or the Norder is outside MinOrder..MaxOrder, the tile does not exist.
 3. Compute the TileID, search the root directory (binary search with run lengths), follow leaf pointers.
 4. Read `length` bytes at `tile data offset + offset`; remove the tile compression if needed.
+
+Notes for readers (not required):
+
+- Tiles are stored in TileID order when `clustered` is set, so the coarse Norders come first in the tile data.
+  Reading the first part of the file ahead can save requests on a first view.
+- Some elevation encodings (for example hpxd) store a tile relative to its parent. To decode one, a reader
+  needs its ancestors; they can be requested in parallel.
+- Some browsers queue concurrent Range requests to one URL behind their HTTP cache. In Chromium,
+  `fetch` with `cache: "no-store"` avoids this.
 
 ## 10. Acknowledgments and licenses
 

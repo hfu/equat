@@ -13,7 +13,7 @@ export interface PackOptions {
   output: string;
   /** compression of directories and metadata inside the .equat file. Default gzip. */
   internalCompression?: number;
-  /** [minLon, minLat, maxLon, maxLat]. Default: the whole world. */
+  /** [minLon, minLat, maxLon, maxLat]. Default: `bounds` of index.json, else the union of the face headers, else the whole world. */
   bbox?: [number, number, number, number];
   /** Where temp files go. Default: next to the output. */
   tmpDir?: string;
@@ -42,6 +42,14 @@ const FORMAT_TYPE: Record<string, number> = { mvt: TileType.Mvt, mlt: TileType.M
 /** Keys of a face archive's metadata that carry over into the .equat metadata (the rest is face specific). */
 const FACE_META_KEEP = ["name", "type", "description", "attribution", "version"];
 
+type Bbox = [number, number, number, number];
+/** A bounds value that can be trusted: four numbers, in range, min below max (antimeridian boxes are not). */
+function validBbox(b: unknown): Bbox | undefined {
+  if (!Array.isArray(b) || b.length !== 4 || !b.every((v) => Number.isFinite(v))) return undefined;
+  const [w, s, e, n] = b as Bbox;
+  return w >= -180 && e <= 180 && s >= -90 && n <= 90 && w < e && s < n ? [w, s, e, n] : undefined;
+}
+
 /**
  * Memory use is bounded (about `memory` bytes plus small buffers) however many tiles there are:
  * tiles go through an external sort, and duplicates are found by sorting hashes on disk.
@@ -63,6 +71,8 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
     }
     if (!files.size) throw new Error(`no face{f}.pmtiles in ${opts.inputDir}`);
 
+    const faceBounds: (Bbox | undefined)[] = [];
+
     // 1. send every tile of every face into an external sort by TileID
     const sorter = new ExternalSorter({ dir: tmp, recSize: TILE_REC, keySize: 8, memory });
     let tileType = -1, tileCompression = -1;
@@ -75,6 +85,7 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
       }
       tileType = h.tileType;
       tileCompression = h.tileCompression;
+      faceBounds.push(validBbox([h.minLon, h.minLat, h.maxLon, h.maxLat]));
       const meta = await file.metadata();
       if (meta.healpix?.face !== undefined && meta.healpix.face !== face) throw new Error(`face${face}.pmtiles says it is face ${meta.healpix.face}`);
       if (!Object.keys(baseMeta).length) for (const k of FACE_META_KEEP) if (meta[k] !== undefined) baseMeta[k] = meta[k];
@@ -119,11 +130,18 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
     if (!count) throw new Error("no tiles");
     const minOrder = tileIdToFaceIxIy(firstId).order, maxOrder = tileIdToFaceIxIy(lastId).order;
 
+    let bbox = opts.bbox ?? validBbox(index.bounds);
+    if (!bbox && faceBounds.every((b) => b)) {
+      const all = faceBounds as Bbox[];
+      bbox = [Math.min(...all.map((b) => b[0])), Math.min(...all.map((b) => b[1])), Math.max(...all.map((b) => b[2])), Math.max(...all.map((b) => b[3]))];
+    }
+    if (!bbox) log("warning: no usable bounds in index.json or the face headers; writing the whole world (use --bbox)");
+
     const res = await writeEquat({
       orderFile, count, dir: tmp, memory, faceMask, tileType, tileCompression, minOrder, maxOrder,
       read: (src, off, len) => files.get(src)!.read(files.get(src)!.header.tileDataOffset + off, len),
       meta: { ...baseMeta, ...index, ...(vectorLayers ? { vector_layers: [...vectorLayers.values()] } : {}) },
-      output: opts.output, internalCompression: ic, bbox: opts.bbox, dedupe: opts.dedupe,
+      output: opts.output, internalCompression: ic, bbox, dedupe: opts.dedupe,
       maxRootBytes: opts.maxRootBytes, leafSize: opts.leafSize, inMemoryEntries: opts.inMemoryEntries, log
     });
     return res;

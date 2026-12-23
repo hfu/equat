@@ -90,6 +90,10 @@ function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, st
       return { X, Y };
     }));
   }
+  // outer or hole is told by the winding: the largest ring is an outer one, rings wound like it are outer too
+  const areas = g.coords.filter((r) => r.length >= 3).map((r) => ringMoments(r).a);
+  const outerSign = Math.sign(areas.reduce((m, a) => (Math.abs(a) > Math.abs(m) ? a : m), 0));
+  const outer = areas.map((a) => Math.sign(a) === outerSign);
   if (minX < 0 || minY < 0 || maxX > scale || maxY > scale) st.faceCrossing++;
   const ix0 = Math.max(0, Math.floor(minX / extent)), iy0 = Math.max(0, Math.floor(minY / extent));
   const ix1 = Math.min(n, Math.ceil(maxX / extent)), iy1 = Math.min(n, Math.ceil(maxY / extent));
@@ -100,16 +104,21 @@ function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, st
     const x0 = ix * extent, y0 = iy * extent;
     let rings: [number, number][][];
     if (inOneCell && minX >= x0 && maxX <= x0 + extent && minY >= y0 && maxY <= y0 + extent) {
-      // the first ring of a stitched feature is its outer ring, the rest are holes
-      rings = paths.map((p, i) => {
+      // a feature may have several outer rings (a multipolygon), each followed by its holes
+      rings = [];
+      let outerKept = false;
+      for (const [i, p] of paths.entries()) {
         const r: [number, number][] = [];
         for (const { X, Y } of p) {
           const l = r[r.length - 1];
           if (!l || l[0] !== X - x0 || l[1] !== Y - y0) r.push([X - x0, Y - y0]);
         }
         if (r.length > 1 && r[0]![0] === r[r.length - 1]![0] && r[0]![1] === r[r.length - 1]![1]) r.pop();
-        return (signed2(r) > 0) === (i === 0) ? r : r.reverse();
-      });
+        const ok = r.length >= 3 && signed2(r) !== 0;
+        if (outer[i]) outerKept = ok;
+        // the holes of an outer ring that collapsed go with it, so they do not move to the ring before it
+        if (ok && outerKept) rings.push((signed2(r) > 0) === outer[i] ? r : r.reverse());
+      }
     } else {
       const rect = [{ X: x0, Y: y0 }, { X: x0 + extent, Y: y0 }, { X: x0 + extent, Y: y0 + extent }, { X: x0, Y: y0 + extent }];
       const c = new Clipper(Clipper.ioStrictlySimple);

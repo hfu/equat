@@ -36,9 +36,8 @@ A bake of Hokkaido, orders 1 to 14, died in order 11 with `JavaScript heap out o
 | `--split-order 9` (10 chunks) | done | 1.45 GB | 38 s | 10 814 |
 | `--split-order 11` (76 chunks) | done | 1.35 GB | 54 s | 20 492 |
 
-  Without the cap (6144 MB) whole and split use 4.4 GB for this box; the cap changes the outcome, not the work.
-  So the split must be judged under a cap.
-- Same source, same box, whole bake: 4.38 GB max RSS, 27.8 s.
+  With the cap at 6144 MB, whole and split both end at about 4.4 GB max RSS (4.38 GB whole, 4.35 GB split, 28 s and 27 s):
+  V8 keeps garbage when it has room. The split must be judged under a cap.
 
 ## Not done
 

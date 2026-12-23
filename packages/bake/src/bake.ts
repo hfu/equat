@@ -40,6 +40,10 @@ export interface BakeOptions {
   maxZ?: number;
   /** split each order into chunks of the cells under one ancestor cell of this order, so one chunk is held in memory at a time. Orders at or below it are one chunk. Default: no split */
   splitOrder?: number;
+  /** split each order into chunks that read at most about this many source tiles (cells are taken in nested order; a cell alone may exceed it). Replaces splitOrder */
+  chunkTiles?: number;
+  /** with chunkTiles: a chunk whose fetched source tiles hold more than this many bytes (decompressed) is cut in two cells halves and read again. Decoded features cost memory in proportion to these bytes */
+  chunkBytes?: number;
   /** extent of the output tiles. Default 4096 */
   extent?: number;
   lat?: LatitudeType;
@@ -120,11 +124,35 @@ export async function bake(o: BakeOptions): Promise<any> {
       const t0 = Date.now();
       const allCells = new Set<number>();
       for (const b of o.bboxes) for (const c of cellsInBbox(hp, b, order)) allCells.add(c);
-      // chunks: cells under one ancestor of splitOrder (nested numbering: ancestor = npix >> 2 * (order - splitOrder))
-      const chunkMap = new Map<number, number[]>();
-      const sh2 = o.splitOrder !== undefined && order > o.splitOrder ? 2 * (order - o.splitOrder) : 0;
-      for (const c of [...allCells].sort((a, b) => a - b)) { const a = sh2 === 0 ? 0 : Math.floor(c / 2 ** sh2); let g = chunkMap.get(a); if (!g) chunkMap.set(a, (g = [])); g.push(c); }
-      const chunks = [...chunkMap.values()];
+      // source tiles (with one tile around) that a cell needs
+      const cellTileKeys = (npix: number): string[] => {
+        let w = 1e9, s = 1e9, e = -1e9, n = -1e9;
+        for (const [lon, lat] of hp.boundary(order, npix, 4)) { w = Math.min(w, lon); e = Math.max(e, lon); s = Math.min(s, lat); n = Math.max(n, lat); }
+        const tx0 = Math.max(0, lonToTileX(w, z) - 1), tx1 = Math.min(2 ** z - 1, lonToTileX(e, z) + 1);
+        const ty0 = Math.max(0, latToTileY(n, z) - 1), ty1 = Math.min(2 ** z - 1, latToTileY(s, z) + 1);
+        const keys: string[] = [];
+        for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) keys.push(`${x}/${y}`);
+        return keys;
+      };
+      const sortedCells = [...allCells].sort((a, b) => a - b);
+      const chunks: number[][] = [];
+      if (o.chunkTiles !== undefined) {
+        // by a budget of source tiles: cells in nested order (neighbours are close), a new chunk when the union of their tiles passes the budget
+        let cur: number[] = [], union = new Set<string>();
+        for (const c of sortedCells) {
+          const keys = cellTileKeys(c);
+          let add = 0; for (const k of keys) if (!union.has(k)) add++;
+          if (cur.length && union.size + add > o.chunkTiles) { chunks.push(cur); cur = []; union = new Set(); }
+          cur.push(c); for (const k of keys) union.add(k);
+        }
+        if (cur.length) chunks.push(cur);
+      } else {
+        // by ancestor: cells under one ancestor of splitOrder (nested numbering: ancestor = npix >> 2 * (order - splitOrder))
+        const chunkMap = new Map<number, number[]>();
+        const sh2 = o.splitOrder !== undefined && order > o.splitOrder ? 2 * (order - o.splitOrder) : 0;
+        for (const c of sortedCells) { const a = sh2 === 0 ? 0 : Math.floor(c / 2 ** sh2); let g = chunkMap.get(a); if (!g) chunkMap.set(a, (g = [])); g.push(c); }
+        chunks.push(...chunkMap.values());
+      }
       const chunkJobs: any[] = [];
       const sizes: { npix: number; raw: number; gz: number }[] = [];
       const verr: number[] = [];
@@ -133,8 +161,10 @@ export async function bake(o: BakeOptions): Promise<any> {
       let jobTiles = 0, jobBytes = 0, emptyWritten = 0;
       const finest = order === orders[orders.length - 1];
       const layerOrder: string[] = [];
-      let chunkNo = 0;
-      for (const chunk of chunks) {
+      let chunkNo = 0, chunksTotalExtra = 0;
+      const chunkCount0 = chunks.length;
+      while (chunks.length) {
+      const chunk = chunks.shift()!;
       const cellSet = new Set<number>(chunk);
       chunkNo++;
       const f0 = { ...fetcher.stats };
@@ -142,13 +172,7 @@ export async function bake(o: BakeOptions): Promise<any> {
 
       // 1. source tiles for the cells, plus one tile around
       const cand = new Set<string>();
-      for (const npix of cellSet) {
-        let w = 1e9, s = 1e9, e = -1e9, n = -1e9;
-        for (const [lon, lat] of hp.boundary(order, npix, 4)) { w = Math.min(w, lon); e = Math.max(e, lon); s = Math.min(s, lat); n = Math.max(n, lat); }
-        const tx0 = Math.max(0, lonToTileX(w, z) - 1), tx1 = Math.min(2 ** z - 1, lonToTileX(e, z) + 1);
-        const ty0 = Math.max(0, latToTileY(n, z) - 1), ty1 = Math.min(2 ** z - 1, latToTileY(s, z) + 1);
-        for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) cand.add(`${x}/${y}`);
-      }
+      for (const npix of cellSet) for (const k of cellTileKeys(npix)) cand.add(k);
       // skip descendants of empty ancestors (down from the coarsest source zoom of this run)
       let list = [...cand].map((k) => k.split("/").map(Number) as [number, number]);
       let pruned = 0;
@@ -161,8 +185,17 @@ export async function bake(o: BakeOptions): Promise<any> {
         list = list.filter(([x, y]) => got.has(`${az}/${x >> sh}/${y >> sh}`));
         pruned += before - list.length;
       }
-      log(`order ${order} (z${z})${chunks.length > 1 ? ` chunk ${chunkNo}/${chunks.length}` : ""}: cells ${cellSet.size}, candidate tiles ${cand.size}, pruned ${pruned}, fetch ${list.length}`);
+      log(`order ${order} (z${z})${chunkCount0 + chunksTotalExtra > 1 ? ` chunk ${chunkNo}/${chunkCount0 + chunksTotalExtra}` : ""}: cells ${cellSet.size}, candidate tiles ${cand.size}, pruned ${pruned}, fetch ${list.length}`);
       const gotRaw = await fetcher.many(list.map(([x, y]) => [z, x, y]));
+      let rawBytesIn = 0; for (const v of gotRaw.values()) rawBytesIn += v.length;
+      if (o.chunkBytes !== undefined && rawBytesIn > o.chunkBytes && chunk.length > 1) {
+        const half = chunk.length >> 1;
+        log(`  chunk of ${chunk.length} cells reads ${(rawBytesIn / 1e6).toFixed(1)} MB (limit ${(o.chunkBytes / 1e6).toFixed(1)} MB): cut in two`);
+        chunks.unshift(chunk.slice(0, half), chunk.slice(half));
+        fetcher.release();
+        chunkNo--; chunksTotalExtra++;
+        continue;
+      }
       const tiles = [...gotRaw].map(([k, v]) => ({ x: Number(k.split("/")[1]), y: Number(k.split("/")[2]), bytes: v })).sort((a, b) => a.x - b.x || a.y - b.y);
       const fetchMs = Date.now() - c0;
 
@@ -200,7 +233,7 @@ export async function bake(o: BakeOptions): Promise<any> {
           }
         }
       }
-      log(`  ${tiles.length} tiles, extent ${E}, ${copies} feature copies, ${kept.length} core pieces`);
+      log(`  ${tiles.length} tiles (${(rawBytesIn / 1e6).toFixed(1)} MB), extent ${E}, ${copies} feature copies, ${kept.length} core pieces`);
 
       // 3. stitch per layer and property set, then to lon/lat
       const st: StitchStats = newStitchStats();
@@ -320,7 +353,7 @@ export async function bake(o: BakeOptions): Promise<any> {
       stats.jobs[order] = {
         ...merged,
         jobMs: Date.now() - t0,
-        chunks: chunks.length,
+        chunks: chunkNo,
         targetCells: allCells.size, bakedTiles: jobTiles, emptyCells: allCells.size - (jobTiles - emptyWritten), emptyTilesWritten: emptyWritten,
         sizeRaw: rawArr.length ? { min: rawArr[0], median: pct(rawArr, 0.5), p90: pct(rawArr, 0.9), p99: pct(rawArr, 0.99), max: rawArr[rawArr.length - 1], total: jobBytes } : null,
         sizeGzip: gzArr.length ? { median: pct(gzArr, 0.5), max: gzArr[gzArr.length - 1], total: gzArr.reduce((a, b) => a + b, 0) } : null,

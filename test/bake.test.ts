@@ -201,6 +201,18 @@ describe("max-z and split-order", () => {
       const a = await dump(path.join(dir, "whole.equat")), b = await dump(path.join(dir, "split.equat"));
       expect(b.size).toBe(a.size);
       for (const [id, v] of a) expect(b.get(id)).toBe(v);
+      // by a budget of source tiles: also the same tiles, in more than one chunk,
+      const budget = await bake({ ...common, output: path.join(dir, "budget.equat"), chunkTiles: 20 });
+      expect(budget.jobs[12].chunks).toBeGreaterThan(1);
+      const c = await dump(path.join(dir, "budget.equat"));
+      expect(c.size).toBe(a.size);
+      for (const [id, v] of a) expect(c.get(id)).toBe(v);
+      // a byte limit cuts a chunk in two cell halves (and reads again); the tiles stay the same
+      const cut = await bake({ ...common, output: path.join(dir, "cut.equat"), chunkTiles: 1000, chunkBytes: 1 });
+      expect(cut.jobs[12].chunks).toBeGreaterThan(1);
+      const d = await dump(path.join(dir, "cut.equat"));
+      expect(d.size).toBe(a.size);
+      for (const [id, v] of a) expect(d.get(id)).toBe(v);
     } finally { await fs.rm(dir, { recursive: true, force: true }); }
   });
 });

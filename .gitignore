@@ -3,3 +3,7 @@ dist/
 *.tsbuildinfo
 .DS_Store
 .cache/
+
+# compiled output must not sit next to the sources: vitest and esbuild would read it instead of the .ts
+packages/*/src/**/*.js
+packages/*/src/**/*.js.map

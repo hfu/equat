@@ -47,6 +47,11 @@ node packages/writer/dist/cli.js bake 'https://stars.optgeo.org/bvmap-koicha/{z}
 node packages/writer/dist/cli.js bake-verify sapporo.equat --stats sapporo-stats.json
 ```
 
+A source zoom that the source does not have is an error, and so is an order for which it gives no tile.
+`bake-verify` fails when the orders or the tile count of the directory, header and metadata do not agree.
+With the same input, options, version and `SOURCE_DATE_EPOCH` (the `made` time, in seconds), `bake` writes the same file.
+Another split (`--split-order`, `--chunk-tiles`) may still change a few tiles: polygons with the same properties are joined where they meet at source tile edges.
+
 ```ts
 import { open } from "@equat/reader";
 const archive = await open("https://example.org/bundle.equat"); // or a local path in Node

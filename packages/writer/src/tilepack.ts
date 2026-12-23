@@ -258,7 +258,19 @@ export async function packTiles(p: PackTilesParams): Promise<PackedTiles> {
 
 /** Write `parts` one after the other into `output`; a part is bytes or a file to copy. */
 export async function assemble(output: string, parts: (Uint8Array | { file: string; length: number })[]): Promise<void> {
-  const out = await fs.open(output, "w");
+  // written beside the output and renamed when complete: a failure leaves no broken file and keeps the old one
+  const partial = `${output}.partial-${process.pid}-${Date.now().toString(36)}`;
+  try {
+    await writeParts(partial, parts);
+    await fs.rename(partial, output);
+  } catch (e) {
+    await fs.rm(partial, { force: true });
+    throw e;
+  }
+}
+
+async function writeParts(file: string, parts: (Uint8Array | { file: string; length: number })[]): Promise<void> {
+  const out = await fs.open(file, "w");
   try {
     const buf = Buffer.allocUnsafe(4 << 20);
     for (const part of parts) {
@@ -273,5 +285,6 @@ export async function assemble(output: string, parts: (Uint8Array | { file: stri
         }
       } finally { await src.close(); }
     }
+    await out.sync();
   } finally { await out.close(); }
 }

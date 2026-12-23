@@ -13,6 +13,9 @@ export type SourceFormat = "mvt" | "mlt";
 export interface TileSource {
   format: SourceFormat | undefined;
   describe: string;
+  /** zoom range the source says it has (PMTiles); a template source does not say */
+  minZoom?: number;
+  maxZoom?: number;
   get(z: number, x: number, y: number): Promise<Uint8Array | null>;
   close(): Promise<void>;
 }
@@ -68,9 +71,10 @@ export async function openSource(spec: string, format?: SourceFormat): Promise<T
   if (!fmt && !format) throw new Error(`${spec}: tile type ${h.tileType} is not MVT or MLT; pass --source-format`);
   void Compression;
   return {
-    format: format ?? fmt, describe: spec,
+    format: format ?? fmt, describe: spec, minZoom: h.minZoom, maxZoom: h.maxZoom,
     async get(z, x, y) {
-      if (z < h.minZoom || z > h.maxZoom) return null;
+      // not "empty": a zoom the source does not have would silently leave a whole order out
+      if (z < h.minZoom || z > h.maxZoom) throw new Error(`${spec} has zoom ${h.minZoom}..${h.maxZoom}, not ${z}`);
       const t = await pm.getZxy(z, x, y);
       return t && t.data.byteLength ? new Uint8Array(t.data) : null;
     },

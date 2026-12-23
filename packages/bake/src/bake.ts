@@ -15,7 +15,7 @@ import { gzipSync } from "node:zlib";
 import { Compression, TileType } from "pmtiles";
 import { MAX_ORDER, faceIxIyToTileId } from "@equat/core";
 import { ExternalSorter, BufWriter, getU64, tileRecord, TILE_REC, writeEquat, sha256 } from "@equat/writer";
-import { Healpix, cellsInBbox, type BBox, type Ellipsoid, type LatitudeType } from "./healpix.js";
+import { Healpix, cellBlocksInBbox, cellsInBbox, type BBox, type Ellipsoid, type LatitudeType } from "./healpix.js";
 import { area2, clipLineToBox, clipRingToBox, orientRings, prepRing, dedupePts, type Pt } from "./geom.js";
 import { countSeamEdges, newStitchStats, stitchLines, stitchPolygons, type StitchStats } from "./stitch.js";
 import { assignToCells, assignWhole, type LLGeom, type LL } from "./assign.js";
@@ -122,8 +122,13 @@ export async function bake(o: BakeOptions): Promise<any> {
     for (const order of orders) {
       const z = srcZ(order);
       const t0 = Date.now();
-      const allCells = new Set<number>();
-      for (const b of o.bboxes) for (const c of cellsInBbox(hp, b, order)) allCells.add(c);
+      // cells in blocks: a single box is streamed (no Set of all cells); several boxes may overlap, so they are merged in one block
+      const cellBlocks = (): Iterable<number[]> => {
+        if (o.bboxes.length === 1) return cellBlocksInBbox(hp, o.bboxes[0]!, order);
+        const all = new Set<number>();
+        for (const b of o.bboxes) for (const c of cellsInBbox(hp, b, order)) all.add(c);
+        return [[...all].sort((a, b) => a - b)];
+      };
       // source tiles (with one tile around) that a cell needs
       const cellTileKeys = (npix: number): string[] => {
         let w = 1e9, s = 1e9, e = -1e9, n = -1e9;
@@ -134,7 +139,7 @@ export async function bake(o: BakeOptions): Promise<any> {
         for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) keys.push(`${x}/${y}`);
         return keys;
       };
-      const sortedCells = [...allCells].sort((a, b) => a - b);
+      const buildChunks = (sortedCells: number[]): number[][] => {
       const chunks: number[][] = [];
       if (o.chunkTiles !== undefined) {
         // by a budget of source tiles: cells in nested order (neighbours are close), a new chunk when the union of their tiles passes the budget
@@ -153,6 +158,8 @@ export async function bake(o: BakeOptions): Promise<any> {
         for (const c of sortedCells) { const a = sh2 === 0 ? 0 : Math.floor(c / 2 ** sh2); let g = chunkMap.get(a); if (!g) chunkMap.set(a, (g = [])); g.push(c); }
         chunks.push(...chunkMap.values());
       }
+      return chunks;
+      };
       const chunkJobs: any[] = [];
       const sizes: { npix: number; raw: number; gz: number }[] = [];
       const verr: number[] = [];
@@ -161,8 +168,10 @@ export async function bake(o: BakeOptions): Promise<any> {
       let jobTiles = 0, jobBytes = 0, emptyWritten = 0;
       const finest = order === orders[orders.length - 1];
       const layerOrder: string[] = [];
-      let chunkNo = 0, chunksTotalExtra = 0;
-      const chunkCount0 = chunks.length;
+      let chunkNo = 0, totalCells = 0;
+      for (const blockCells of cellBlocks()) {
+      totalCells += blockCells.length;
+      const chunks = buildChunks(blockCells);
       while (chunks.length) {
       const chunk = chunks.shift()!;
       const cellSet = new Set<number>(chunk);
@@ -185,7 +194,7 @@ export async function bake(o: BakeOptions): Promise<any> {
         list = list.filter(([x, y]) => got.has(`${az}/${x >> sh}/${y >> sh}`));
         pruned += before - list.length;
       }
-      log(`order ${order} (z${z})${chunkCount0 + chunksTotalExtra > 1 ? ` chunk ${chunkNo}/${chunkCount0 + chunksTotalExtra}` : ""}: cells ${cellSet.size}, candidate tiles ${cand.size}, pruned ${pruned}, fetch ${list.length}`);
+      log(`order ${order} (z${z})${chunkNo > 1 || chunks.length ? ` chunk ${chunkNo}` : ""}: cells ${cellSet.size}, candidate tiles ${cand.size}, pruned ${pruned}, fetch ${list.length}`);
       const gotRaw = await fetcher.many(list.map(([x, y]) => [z, x, y]));
       let rawBytesIn = 0; for (const v of gotRaw.values()) rawBytesIn += v.length;
       if (o.chunkBytes !== undefined && rawBytesIn > o.chunkBytes && chunk.length > 1) {
@@ -193,7 +202,7 @@ export async function bake(o: BakeOptions): Promise<any> {
         log(`  chunk of ${chunk.length} cells reads ${(rawBytesIn / 1e6).toFixed(1)} MB (limit ${(o.chunkBytes / 1e6).toFixed(1)} MB): cut in two`);
         chunks.unshift(chunk.slice(0, half), chunk.slice(half));
         fetcher.release();
-        chunkNo--; chunksTotalExtra++;
+        chunkNo--;
         continue;
       }
       const tiles = [...gotRaw].map(([k, v]) => ({ x: Number(k.split("/")[1]), y: Number(k.split("/")[2]), bytes: v })).sort((a, b) => a.x - b.x || a.y - b.y);
@@ -283,6 +292,22 @@ export async function bake(o: BakeOptions): Promise<any> {
       }
       log(`  stitched ${feats.length} features; seam edges ${seamBefore} -> ${seamAfter}; failed groups ${st.failedGroups}; orphan holes ${st.orphanHoles}`);
 
+      // whole features (buildings) that reach the edge of the area that was read may have been cut by it: their cell can be wrong
+      // (a long footprint can then be written by two chunks, or by none). They are counted, not repaired.
+      let wholeAtRangeEdge = 0;
+      if (wholeLayers.size) {
+        const nn = 2 ** z * E;
+        const lon0 = (range[0] / nn) * 360 - 180, lon1 = (range[2] / nn) * 360 - 180;
+        const latOf = (gy: number) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * (gy / nn)))) * 180) / Math.PI;
+        const lat0 = latOf(range[1]), lat1 = latOf(range[3]);
+        const tol = 1e-9;
+        for (const f of feats) {
+          if (f.geom.type !== "polygon" || !wholeLayers.has(f.layer)) continue;
+          if (f.geom.coords.some((r) => r.some(([x, y]) => Math.abs(x - lon0) < tol || Math.abs(x - lon1) < tol || Math.abs(y - lat0) < tol || Math.abs(y - lat1) < tol))) wholeAtRangeEdge++;
+        }
+        if (wholeAtRangeEdge) log(`  ${wholeAtRangeEdge} whole feature(s) reach the edge of the area read for this chunk`);
+      }
+
       // 4. cells
       if (finest && !errLayer) {
         errLayer = byLayer.has("BldA") ? "BldA" : [...byLayer].map(([l, it]) => [l, it.filter((k) => k.kind === "polygon").length] as const).sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -333,10 +358,11 @@ export async function bake(o: BakeOptions): Promise<any> {
         fetch: { candidateTiles: cand.size, prunedTiles: pruned, requestedTiles: list.length, nonEmptyTiles: tiles.length, requests: fetcher.stats.requests - f0.requests, cacheHits: fetcher.stats.cacheHits - f0.cacheHits, emptyResponses: fetcher.stats.empty - f0.empty, networkBytes: fetcher.stats.bytes - f0.bytes, ms: fetchMs },
         jobMs: Date.now() - c0,
         sourceFeatures: feats.length, cutErrors, faceCrossingFeatures: ast.faceCrossing, wholeFeatures,
-        decodedCopies: copies, coreFragments: kept.length, bufferOnlyCopies: bufferOnly,
+        decodedCopies: copies, coreFragments: kept.length, bufferOnlyCopies: bufferOnly, wholeAtRangeEdge,
         seamEdgesBefore: seamBefore, seamEdgesAfter: seamAfter, stitch: st, layerStats
       });
       fetcher.release();
+      }
       }
       const sumInto = (dst: any, src: any): any => {
         if (dst === undefined) return JSON.parse(JSON.stringify(src));
@@ -345,7 +371,7 @@ export async function bake(o: BakeOptions): Promise<any> {
         if (src && typeof src === "object") { for (const k of Object.keys(src)) dst[k] = sumInto(dst[k], src[k]); return dst; }
         return dst;
       };
-      let merged: any;
+      let merged: any = {};
       for (const cj of chunkJobs) merged = sumInto(merged, cj);
       merged.sourceZoom = z; merged.sourceExtent = chunkJobs[0]?.sourceExtent ?? extent;
       const rawArr = sizes.map((s) => s.raw).sort((a, b) => a - b), gzArr = sizes.map((s) => s.gz).sort((a, b) => a - b);
@@ -354,7 +380,7 @@ export async function bake(o: BakeOptions): Promise<any> {
         ...merged,
         jobMs: Date.now() - t0,
         chunks: chunkNo,
-        targetCells: allCells.size, bakedTiles: jobTiles, emptyCells: allCells.size - (jobTiles - emptyWritten), emptyTilesWritten: emptyWritten,
+        targetCells: totalCells, bakedTiles: jobTiles, emptyCells: totalCells - (jobTiles - emptyWritten), emptyTilesWritten: emptyWritten,
         sizeRaw: rawArr.length ? { min: rawArr[0], median: pct(rawArr, 0.5), p90: pct(rawArr, 0.9), p99: pct(rawArr, 0.99), max: rawArr[rawArr.length - 1], total: jobBytes } : null,
         sizeGzip: gzArr.length ? { median: pct(gzArr, 0.5), max: gzArr[gzArr.length - 1], total: gzArr.reduce((a, b) => a + b, 0) } : null,
         over512KB: rawArr.filter((v) => v >= MAX_TILE_BYTES).length,
@@ -392,7 +418,7 @@ export async function bake(o: BakeOptions): Promise<any> {
       description: o.description ?? `Baked from ${o.source} at Order = source zoom - ${zOff}${o.maxZ !== undefined ? ` (source zoom at most ${o.maxZ})` : ""}. Pieces cut at source tile boundaries are stitched before cells are assigned.`,
       ...(o.attribution ? { attribution: o.attribution } : {}),
       made: new Date().toISOString(),
-      source: `${src.describe} (${srcFormat}), orders ${orders.join("/")}, Order = Z - ${zOff}`,
+      source: `${src.describe} (${srcFormat}), orders ${orders.join("/")}, source zoom = Order + ${zOff}${o.maxZ !== undefined ? `, at most ${o.maxZ}` : ""}`,
       layers: stats.layersUnion,
       format: "mlt", minOrder: orders[0], maxOrder: orders[orders.length - 1], extent,
       lat: hp.lat, ellipsoid: hp.ellipsoid,

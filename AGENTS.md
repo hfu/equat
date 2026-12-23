@@ -33,6 +33,6 @@ node packages/writer/dist/cli.js   # pack, unpack, verify, show, bake, bake-veri
 ## Known limits (see DECISIONS)
 - The pinned maplibre-gl-equaltiles (`scripts/fetch-plugin.sh`) reads `lat` and `ellipsoid` per bundle. Set `wholeFeatures: true` for files whose buildings are stored whole (D15).
 - Site look follows dwg7/dorayaki `docs/` (`demo/site.css`). The demos read their `.equat` files from Source Cooperative; `docs/data/` holds no `.equat` copy (D14).
-- `bake` keeps all source tiles of one order in memory unless `--split-order P` is set; then it holds the cells under one order-P cell at a time. `pack` memory is not constant (D10, D11).
+- `bake` keeps all source tiles of one order in memory unless a split is set: `--split-order P` (cells under one order-P cell at a time) or `--chunk-tiles N [--chunk-bytes MiB]` (a budget of source tiles, and of source bytes, per chunk; use this for dense places). A single box is streamed, so a country-size box no longer needs one Set of all cells. Whole features that reach the edge of a chunk's read area are counted in `wholeAtRangeEdge`. `pack` memory is not constant (D10, D11).
 - Layers inside a tile and in the layer list are sorted by name, so a split bake equals a whole bake byte for byte in its tiles.
 - Features that cross a face edge keep only the part on the face of the first vertex.

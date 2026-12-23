@@ -36,6 +36,10 @@ export interface BakeOptions {
   orders: number[];
   /** source zoom = order + zOffset. Default 2 */
   zOffset?: number;
+  /** highest source zoom to read: source zoom = min(order + zOffset, maxZ). No limit by default */
+  maxZ?: number;
+  /** split each order into chunks of the cells under one ancestor cell of this order, so one chunk is held in memory at a time. Orders at or below it are one chunk. Default: no split */
+  splitOrder?: number;
   /** extent of the output tiles. Default 4096 */
   extent?: number;
   lat?: LatitudeType;
@@ -108,14 +112,33 @@ export async function bake(o: BakeOptions): Promise<any> {
     const sorter = new ExternalSorter({ dir: tmp, recSize: TILE_REC, keySize: 8, memory: Math.max(1 << 20, Math.floor((o.memory ?? 64 << 20) / 2)) });
     let tileCount = 0, rawBytes = 0, faceMask = 0;
     const perFace = new Map<number, number>();
-    const minZ = Math.min(...orders) + zOff;
+    const srcZ = (order: number) => Math.min(order + zOff, o.maxZ ?? 99);
+    const minZ = srcZ(orders[0]!);
 
     for (const order of orders) {
-      const z = order + zOff;
+      const z = srcZ(order);
       const t0 = Date.now();
+      const allCells = new Set<number>();
+      for (const b of o.bboxes) for (const c of cellsInBbox(hp, b, order)) allCells.add(c);
+      // chunks: cells under one ancestor of splitOrder (nested numbering: ancestor = npix >> 2 * (order - splitOrder))
+      const chunkMap = new Map<number, number[]>();
+      const sh2 = o.splitOrder !== undefined && order > o.splitOrder ? 2 * (order - o.splitOrder) : 0;
+      for (const c of [...allCells].sort((a, b) => a - b)) { const a = sh2 === 0 ? 0 : Math.floor(c / 2 ** sh2); let g = chunkMap.get(a); if (!g) chunkMap.set(a, (g = [])); g.push(c); }
+      const chunks = [...chunkMap.values()];
+      const chunkJobs: any[] = [];
+      const sizes: { npix: number; raw: number; gz: number }[] = [];
+      const verr: number[] = [];
+      const worst: any[] = [];
+      let errLayer = o.errorLayer;
+      let jobTiles = 0, jobBytes = 0, emptyWritten = 0;
+      const finest = order === orders[orders.length - 1];
+      const layerOrder: string[] = [];
+      let chunkNo = 0;
+      for (const chunk of chunks) {
+      const cellSet = new Set<number>(chunk);
+      chunkNo++;
       const f0 = { ...fetcher.stats };
-      const cellSet = new Set<number>();
-      for (const b of o.bboxes) for (const c of cellsInBbox(hp, b, order)) cellSet.add(c);
+      const c0 = Date.now();
 
       // 1. source tiles for the cells, plus one tile around
       const cand = new Set<string>();
@@ -138,10 +161,10 @@ export async function bake(o: BakeOptions): Promise<any> {
         list = list.filter(([x, y]) => got.has(`${az}/${x >> sh}/${y >> sh}`));
         pruned += before - list.length;
       }
-      log(`order ${order} (z${z}): cells ${cellSet.size}, candidate tiles ${cand.size}, pruned ${pruned}, fetch ${list.length}`);
+      log(`order ${order} (z${z})${chunks.length > 1 ? ` chunk ${chunkNo}/${chunks.length}` : ""}: cells ${cellSet.size}, candidate tiles ${cand.size}, pruned ${pruned}, fetch ${list.length}`);
       const gotRaw = await fetcher.many(list.map(([x, y]) => [z, x, y]));
       const tiles = [...gotRaw].map(([k, v]) => ({ x: Number(k.split("/")[1]), y: Number(k.split("/")[2]), bytes: v })).sort((a, b) => a.x - b.x || a.y - b.y);
-      const fetchMs = Date.now() - t0;
+      const fetchMs = Date.now() - c0;
 
       // 2. decode, measure the source extent, clip to cores
       const decoded = tiles.map((t) => ({ t, layers: decodeSourceTile(t.bytes, srcFormat) }));
@@ -149,10 +172,9 @@ export async function bake(o: BakeOptions): Promise<any> {
       for (const d of decoded) for (const l of d.layers) exts.add(l.extent);
       if (exts.size > 1) throw new Error(`source extent is not the same everywhere at z${z}: ${[...exts]}`);
       const E = exts.size ? [...exts][0]! : 4096;
-      const xs = list.map((t) => t[0]), ys = list.map((t) => t[1]);
-      const range: [number, number, number, number] = list.length
-        ? [Math.min(...xs) * E, Math.min(...ys) * E, (Math.max(...xs) + 1) * E, (Math.max(...ys) + 1) * E] : [0, 0, 0, 0];
-      const layerOrder: string[] = [];
+      let rx0 = Infinity, ry0 = Infinity, rx1 = -Infinity, ry1 = -Infinity;
+      for (const [x, y] of list) { if (x < rx0) rx0 = x; if (x > rx1) rx1 = x; if (y < ry0) ry0 = y; if (y > ry1) ry1 = y; }
+      const range: [number, number, number, number] = list.length ? [rx0 * E, ry0 * E, (rx1 + 1) * E, (ry1 + 1) * E] : [0, 0, 0, 0];
       const kept: Kept[] = [];
       let copies = 0, bufferOnly = 0;
       for (const { t, layers } of decoded) {
@@ -229,16 +251,12 @@ export async function bake(o: BakeOptions): Promise<any> {
       log(`  stitched ${feats.length} features; seam edges ${seamBefore} -> ${seamAfter}; failed groups ${st.failedGroups}; orphan holes ${st.orphanHoles}`);
 
       // 4. cells
-      const finest = order === orders[orders.length - 1];
-      let errLayer = o.errorLayer;
       if (finest && !errLayer) {
         errLayer = byLayer.has("BldA") ? "BldA" : [...byLayer].map(([l, it]) => [l, it.filter((k) => k.kind === "polygon").length] as const).sort((a, b) => b[1] - a[1])[0]?.[0];
       }
       const perCell = new Map<number, Map<string, OutFeature[]>>();
       const ast = { faceCrossing: 0 };
       let cutErrors = 0, errSeen = 0, wholeFeatures = 0;
-      const verr: number[] = [];
-      const worst: any[] = [];
       for (const f of feats) {
         let pieces;
         const whole = f.geom.type === "polygon" && wholeLayers.has(f.layer);
@@ -260,13 +278,11 @@ export async function bake(o: BakeOptions): Promise<any> {
       }
 
       // 5. write tiles
-      const sizes: { npix: number; raw: number; gz: number }[] = [];
-      let jobTiles = 0, jobBytes = 0, emptyWritten = 0;
       for (const npix of [...cellSet].sort((a, b) => a - b)) {
         const m = perCell.get(npix);
         const has = !!m && [...m.values()].some((v) => v.length);
         if (!has && !o.writeEmpty) continue;
-        const layers: OutLayer[] = layerOrder.filter((l) => m?.has(l)).map((l) => ({ name: l, extent, features: m!.get(l)! }));
+        const layers: OutLayer[] = [...layerOrder].sort().filter((l) => m?.has(l)).map((l) => ({ name: l, extent, features: m!.get(l)! }));
         const raw = encodeCell(layers);
         if (!has) emptyWritten++;
         const gz = gzipSync(raw, { level: 6 });
@@ -279,16 +295,33 @@ export async function bake(o: BakeOptions): Promise<any> {
         perFace.set(face, (perFace.get(face) ?? 0) + 1);
         jobTiles++; jobBytes += raw.length; tileCount++; rawBytes += raw.length;
       }
+      chunkJobs.push({
+        sourceZoom: z, sourceExtent: E,
+        fetch: { candidateTiles: cand.size, prunedTiles: pruned, requestedTiles: list.length, nonEmptyTiles: tiles.length, requests: fetcher.stats.requests - f0.requests, cacheHits: fetcher.stats.cacheHits - f0.cacheHits, emptyResponses: fetcher.stats.empty - f0.empty, networkBytes: fetcher.stats.bytes - f0.bytes, ms: fetchMs },
+        jobMs: Date.now() - c0,
+        sourceFeatures: feats.length, cutErrors, faceCrossingFeatures: ast.faceCrossing, wholeFeatures,
+        decodedCopies: copies, coreFragments: kept.length, bufferOnlyCopies: bufferOnly,
+        seamEdgesBefore: seamBefore, seamEdgesAfter: seamAfter, stitch: st, layerStats
+      });
+      fetcher.release();
+      }
+      const sumInto = (dst: any, src: any): any => {
+        if (dst === undefined) return JSON.parse(JSON.stringify(src));
+        if (typeof src === "number") return dst + src;
+        if (Array.isArray(src)) return [...dst, ...src].slice(0, 5);
+        if (src && typeof src === "object") { for (const k of Object.keys(src)) dst[k] = sumInto(dst[k], src[k]); return dst; }
+        return dst;
+      };
+      let merged: any;
+      for (const cj of chunkJobs) merged = sumInto(merged, cj);
+      merged.sourceZoom = z; merged.sourceExtent = chunkJobs[0]?.sourceExtent ?? extent;
       const rawArr = sizes.map((s) => s.raw).sort((a, b) => a - b), gzArr = sizes.map((s) => s.gz).sort((a, b) => a - b);
       verr.sort((a, b) => a - b);
       stats.jobs[order] = {
-        sourceZoom: z, sourceExtent: E,
-        fetch: { candidateTiles: cand.size, prunedTiles: pruned, requestedTiles: list.length, nonEmptyTiles: tiles.length, requests: fetcher.stats.requests - f0.requests, cacheHits: fetcher.stats.cacheHits - f0.cacheHits, emptyResponses: fetcher.stats.empty - f0.empty, networkBytes: fetcher.stats.bytes - f0.bytes, ms: fetchMs },
+        ...merged,
         jobMs: Date.now() - t0,
-        targetCells: cellSet.size, bakedTiles: jobTiles, emptyCells: cellSet.size - (jobTiles - emptyWritten), emptyTilesWritten: emptyWritten,
-        sourceFeatures: feats.length, cutErrors, faceCrossingFeatures: ast.faceCrossing, wholeFeatures,
-        decodedCopies: copies, coreFragments: kept.length, bufferOnlyCopies: bufferOnly,
-        seamEdgesBefore: seamBefore, seamEdgesAfter: seamAfter, stitch: st, layerStats,
+        chunks: chunks.length,
+        targetCells: allCells.size, bakedTiles: jobTiles, emptyCells: allCells.size - (jobTiles - emptyWritten), emptyTilesWritten: emptyWritten,
         sizeRaw: rawArr.length ? { min: rawArr[0], median: pct(rawArr, 0.5), p90: pct(rawArr, 0.9), p99: pct(rawArr, 0.99), max: rawArr[rawArr.length - 1], total: jobBytes } : null,
         sizeGzip: gzArr.length ? { median: pct(gzArr, 0.5), max: gzArr[gzArr.length - 1], total: gzArr.reduce((a, b) => a + b, 0) } : null,
         over512KB: rawArr.filter((v) => v >= MAX_TILE_BYTES).length,
@@ -299,8 +332,8 @@ export async function bake(o: BakeOptions): Promise<any> {
         stats.vertexErrorM = verr.length ? { samples: verr.length, mean: verr.reduce((a, b) => a + b, 0) / verr.length, p50: pct(verr, 0.5), p95: pct(verr, 0.95), p99: pct(verr, 0.99), max: verr[verr.length - 1], over0_5m: verr.filter((v) => v > 0.5).length, worst: worst.sort((a, b) => b.errM - a.errM).slice(0, 5) } : null;
       }
       for (const l of layerOrder) if (!stats.layersUnion.includes(l)) stats.layersUnion.push(l);
+      stats.layersUnion.sort();
       log(`  baked ${jobTiles} tiles (${(jobBytes / 1e6).toFixed(2)} MB raw), empty cells ${stats.jobs[order].emptyCells}, max ${rawArr[rawArr.length - 1] ?? 0} B`);
-      fetcher.release();
     }
     await dataFh.close();
     stats.limits.push("A feature that crosses a face edge keeps only the part on the face of its first vertex (counted in faceCrossingFeatures).");
@@ -323,7 +356,7 @@ export async function bake(o: BakeOptions): Promise<any> {
     const env: BBox = [Math.min(...o.bboxes.map((b) => b[0])), Math.min(...o.bboxes.map((b) => b[1])), Math.max(...o.bboxes.map((b) => b[2])), Math.max(...o.bboxes.map((b) => b[3]))];
     const meta = {
       name: o.name ?? "equat bake",
-      description: o.description ?? `Baked from ${o.source} at Order = source zoom - ${zOff}. Pieces cut at source tile boundaries are stitched before cells are assigned.`,
+      description: o.description ?? `Baked from ${o.source} at Order = source zoom - ${zOff}${o.maxZ !== undefined ? ` (source zoom at most ${o.maxZ})` : ""}. Pieces cut at source tile boundaries are stitched before cells are assigned.`,
       ...(o.attribution ? { attribution: o.attribution } : {}),
       made: new Date().toISOString(),
       source: `${src.describe} (${srcFormat}), orders ${orders.join("/")}, Order = Z - ${zOff}`,

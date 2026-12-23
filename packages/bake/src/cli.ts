@@ -3,7 +3,7 @@ import { verifyBake } from "./verify.js";
 import type { BBox } from "./healpix.js";
 
 export const BAKE_USAGE = `  equat bake <source> -o <file.equat> --bbox w,s,e,n[;w,s,e,n] --orders 11-14
-             [--z-offset 2] [--source-format mvt|mlt] [--lat authalic|geodetic] [--extent 4096]
+             [--z-offset 2] [--max-z N] [--split-order P] [--ellipsoid WGS84|GRS80] [--source-format mvt|mlt] [--lat authalic|geodetic] [--extent 4096]
              [--concurrency 6] [--cache <dir>] [--write-empty] [--stats <stats.json>]
              [--error-layer BldA] [--whole-layers BldA,building,buildings] [--attribution <text>] [--tmp-dir <dir>] [--memory <MiB>]
              Features of --whole-layers are not cut (buildings, ET SPEC 5); --whole-layers , cuts everything.
@@ -11,7 +11,7 @@ export const BAKE_USAGE = `  equat bake <source> -o <file.equat> --bbox w,s,e,n[
   equat bake-verify <file.equat> [--bbox ...] [--stats <stats.json>] [--require-all]
 `;
 
-const VALUE = ["o", "bbox", "orders", "z-offset", "source-format", "lat", "ellipsoid", "extent", "concurrency", "cache", "stats", "error-layer", "whole-layers", "attribution", "tmp-dir", "memory", "name"];
+const VALUE = ["o", "bbox", "orders", "z-offset", "max-z", "split-order", "source-format", "lat", "ellipsoid", "extent", "concurrency", "cache", "stats", "error-layer", "whole-layers", "attribution", "tmp-dir", "memory", "name"];
 
 function parse(argv: string[]) {
   const pos: string[] = [], opt: Record<string, string | true> = {};
@@ -37,7 +37,7 @@ export async function bakeMain(cmd: string, args: string[]): Promise<number> {
     if (!pos[0] || !str("o") || !str("bbox") || !str("orders")) { console.error(BAKE_USAGE); return 2; }
     await bake({
       source: pos[0], output: str("o")!, bboxes: boxes(str("bbox")!), orders: orders(str("orders")!),
-      zOffset: str("z-offset") ? Number(str("z-offset")) : undefined,
+      zOffset: str("z-offset") ? Number(str("z-offset")) : undefined, maxZ: str("max-z") ? Number(str("max-z")) : undefined, splitOrder: str("split-order") ? Number(str("split-order")) : undefined,
       sourceFormat: str("source-format") as "mvt" | "mlt" | undefined,
       lat: str("lat") as "authalic" | "geodetic" | undefined, ellipsoid: str("ellipsoid") as "WGS84" | "GRS80" | undefined,
       extent: str("extent") ? Number(str("extent")) : undefined,

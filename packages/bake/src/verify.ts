@@ -2,12 +2,14 @@
  * Checks of a baked .equat file. The file is read with the reader package (not the code that wrote it)
  * and every tile is decoded with @maplibre/mlt.
  *  - header, metadata keys, tile type
+ *  - the directory: the orders of header and metadata agree, every order has tiles, the tile count is the header's
  *  - every target cell of the boxes is present (or absent only when empty cells are allowed), decodes, and is under 512 KB raw
  *  - stats.json: seam edges, failed stitch groups, oversize tiles, vertex error of the finest order
  */
 import fs from "node:fs/promises";
 import { decodeTile } from "@maplibre/mlt";
 import { open } from "@equat/reader";
+import { tileIdToFaceIxIy } from "@equat/core";
 import { Healpix, cellBlocksInBbox, cellsInBbox, type BBox } from "./healpix.js";
 import { MAX_TILE_BYTES } from "./bake.js";
 
@@ -30,6 +32,22 @@ export async function verifyBake(file: string, opt: { bboxes?: BBox[]; allowEmpt
       return { ok: false, lines };
     }
     check("metadata", meta.format === "mlt" && !!meta.equaltiles && Number.isInteger(meta.extent) && !!meta.coverage, `format=${meta.format} lat=${meta.lat} extent=${meta.extent} coverage=${JSON.stringify(meta.coverage?.bboxes)}`);
+    check("orders", (meta.minOrder === undefined || meta.minOrder === h.minOrder) && (meta.maxOrder === undefined || meta.maxOrder === h.maxOrder),
+      `header ${h.minOrder}..${h.maxOrder}, metadata ${meta.minOrder}..${meta.maxOrder}`);
+    const perOrder = new Map<number, number>();
+    let total = 0;
+    for await (const e of ar.entries()) for (let r = 0; r < e.runLength; r++) {
+      const { order } = tileIdToFaceIxIy(e.tileId + r);
+      perOrder.set(order, (perOrder.get(order) ?? 0) + 1);
+      total++;
+    }
+    const noTiles: number[] = [];
+    for (let order = h.minOrder; order <= h.maxOrder; order++) if (!perOrder.get(order)) noTiles.push(order);
+    const outside = [...perOrder.keys()].filter((o) => o < h.minOrder || o > h.maxOrder);
+    check("order-tiles", !noTiles.length && !outside.length,
+      `tiles per order ${[...perOrder].sort((a, b) => a[0] - b[0]).map(([o, n]) => `${o}:${n}`).join(" ")}${noTiles.length ? `, none at order ${noTiles.join(",")}` : ""}${outside.length ? `, outside the header's orders: ${outside.join(",")}` : ""}`);
+    check("tile-count", total === h.numAddressedTiles && (meta.tiles === undefined || meta.tiles === total), `directory ${total}, header ${h.numAddressedTiles}, metadata ${meta.tiles}`);
+    let inCells = 0;
     const bboxes: BBox[] | undefined = opt.bboxes ?? meta.coverage?.bboxes;
     const allowEmpty = opt.allowEmpty ?? !meta.coverage?.emptyCellsWritten;
     if (bboxes) {
@@ -52,10 +70,13 @@ export async function verifyBake(file: string, opt: { bboxes?: BBox[]; allowEmpt
             } catch { bad++; }
           }
         }
+        inCells += present;
         check(`order${order}-cells`, (allowEmpty ? true : present === nCells) && maxRaw < MAX_TILE_BYTES && bad === 0,
           `${present}/${nCells} cells present (${nCells - present} empty${allowEmpty ? ", allowed" : ""}), undecodable ${bad}, max raw ${maxRaw} B, ${features} features, layers ${[...layers].sort().join(",")}`);
       }
     }
+    // with the file's own boxes, every tile must be one of the cells looked at above
+    if (bboxes && !opt.bboxes) check("tiles-in-coverage", inCells === total, `${inCells} of ${total} tiles are cells of the coverage boxes`);
     const sp = opt.statsPath;
     if (sp) {
       const stats = JSON.parse(await fs.readFile(sp, "utf8"));

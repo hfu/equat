@@ -8,6 +8,7 @@ export const BAKE_USAGE = `  equat bake <source> -o <file.equat> --bbox w,s,e,n[
              [--error-layer BldA] [--whole-layers BldA,building,buildings] [--attribution <text>] [--tmp-dir <dir>] [--memory <MiB>]
              Features of --whole-layers are not cut (buildings, ET SPEC 5); --whole-layers , cuts everything.
              <source> is a PMTiles file or URL, or a template such as https://host/{z}/{x}/{y}
+             SOURCE_DATE_EPOCH fixes the time written in the file, for a repeatable output
   equat bake-verify <file.equat> [--bbox ...] [--stats <stats.json>] [--require-all]
 `;
 

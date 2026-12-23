@@ -44,6 +44,10 @@ export interface StitchCtx {
 export interface PolyFragment { rings: Pt[][]; id?: number }
 export interface PolyOut { rings: Pt[][]; fragCount: number; id?: number }
 
+/** The lowest id among joined pieces: it does not depend on the order in which the pieces came. */
+const lowestId = (ids: (number | undefined)[]): number | undefined =>
+  ids.reduce<number | undefined>((a, b) => (b === undefined ? a : a === undefined || b < a ? b : a), undefined);
+
 const isSeam = (a: Pt, b: Pt, e: number): boolean =>
   (a[0] === b[0] && a[0] % e === 0) || (a[1] === b[1] && a[1] % e === 0);
 
@@ -186,8 +190,9 @@ export function stitchPolygons(frags: PolyFragment[], st: StitchStats, ctx: Stit
       }
       if (!bad) {
         pts.pop();
+        // a ring of fewer than 3 points has no area (a spike that goes and comes back): leave it out and go on,
+        // so one bad source ring does not keep the whole joined group in pieces
         if (pts.length >= 3) rings.push({ pts, frags: fs });
-        else bad = "walk";
       }
     }
     if (!bad) {
@@ -219,7 +224,7 @@ export function stitchPolygons(frags: PolyFragment[], st: StitchStats, ctx: Stit
     }
     for (const f of feats) {
       if (f.frags.size >= 2) st.joinedPolygons++;
-      out.push({ rings: f.rings, fragCount: f.frags.size, id: boundary[Math.min(...f.frags)]?.id });
+      out.push({ rings: f.rings, fragCount: f.frags.size, id: lowestId([...f.frags].map((i) => boundary[i]!.id)) });
     }
   }
   return out;
@@ -268,13 +273,14 @@ export function stitchLines(partsIn: LinePart[], st: StitchStats, ctx: StitchCtx
     if (p.used) return;
     p.used = true;
     if (p.closed || p.pts.length < 2) { out.push({ pts: p.pts, fragCount: 1, id: p.id }); return; }
-    let chain = p.pts, n = 1;
+    let chain = p.pts, n = 1, id = p.id;
     let tail: { idx: number; end: 0 | 1 } = { idx, end: 1 }, head: { idx: number; end: 0 | 1 } = { idx, end: 0 };
     for (let o = partner(tail); o; o = partner(tail)) {
       const q = parts[o.idx]!;
       q.used = true;
       chain = chain.concat((o.end === 0 ? q.pts : [...q.pts].reverse()).slice(1));
       n++; st.lineMerges++;
+      id = lowestId([id, q.id]);
       tail = { idx: o.idx, end: (1 - o.end) as 0 | 1 };
     }
     for (let o = partner(head); o; o = partner(head)) {
@@ -282,10 +288,11 @@ export function stitchLines(partsIn: LinePart[], st: StitchStats, ctx: StitchCtx
       q.used = true;
       chain = (o.end === 1 ? q.pts : [...q.pts].reverse()).slice(0, -1).concat(chain);
       n++; st.lineMerges++;
+      id = lowestId([id, q.id]);
       head = { idx: o.idx, end: (1 - o.end) as 0 | 1 };
     }
     if (n >= 2) st.joinedLines++;
-    out.push({ pts: dedupePts(chain), fragCount: n, id: p.id });
+    out.push({ pts: dedupePts(chain), fragCount: n, id });
   });
   return out;
 }

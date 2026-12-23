@@ -18,6 +18,8 @@ import { ExternalSorter, BufWriter, getU64, tileRecord, TILE_REC, writeEquat, sh
 import { Healpix, cellBlocksInBbox, cellsInBbox, type BBox, type Ellipsoid, type LatitudeType } from "./healpix.js";
 import { area2, clipLineToBox, clipRingToBox, orientRings, prepRing, dedupePts, type Pt } from "./geom.js";
 import { countSeamEdges, newStitchStats, stitchLines, stitchPolygons, type StitchStats } from "./stitch.js";
+import { canonFeatures, canonPolygon, canonProps } from "./canon.js";
+import { tilesForWhole } from "./whole.js";
 import { assignToCells, assignWhole, type LLGeom, type LL } from "./assign.js";
 import { encodeCell, type OutFeature, type OutLayer, type PropValue } from "./encode.js";
 import { decodeSourceTile } from "./decode.js";
@@ -71,6 +73,12 @@ const latToTileY = (lat: number, z: number) => {
   return Math.min(2 ** z - 1, Math.max(0, Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z)));
 };
 
+/** How many times a chunk may read further tiles for one whole feature (each time one tile further). */
+const MAX_WHOLE_ROUNDS = 64;
+
+/** The `made` time. SOURCE_DATE_EPOCH (seconds) fixes it, so that the same bake gives the same file. */
+const madeAt = () => new Date(process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH) * 1000 : Date.now()).toISOString();
+
 const M_LAT = 111132.92, M_LON0 = 111319.49;
 function ptSegM(p: LL, a: LL, b: LL): number {
   const c = Math.cos((p[1] * Math.PI) / 180);
@@ -117,7 +125,12 @@ export async function bake(o: BakeOptions): Promise<any> {
     let tileCount = 0, rawBytes = 0, faceMask = 0;
     const perFace = new Map<number, number>();
     const srcZ = (order: number) => Math.min(order + zOff, o.maxZ ?? 99);
-    const minZ = srcZ(orders[0]!);
+    // fail before any work if the source says it does not have a zoom that is needed
+    for (const order of orders) {
+      const z = srcZ(order);
+      if ((src.minZoom !== undefined && z < src.minZoom) || (src.maxZoom !== undefined && z > src.maxZoom))
+        throw new Error(`order ${order} needs source zoom ${z}, but the source has zoom ${src.minZoom}..${src.maxZoom} (see --max-z, --z-offset, --orders)`);
+    }
 
     for (const order of orders) {
       const z = srcZ(order);
@@ -129,12 +142,12 @@ export async function bake(o: BakeOptions): Promise<any> {
         for (const b of o.bboxes) for (const c of cellsInBbox(hp, b, order)) all.add(c);
         return [[...all].sort((a, b) => a - b)];
       };
-      // source tiles (with one tile around) that a cell needs
-      const cellTileKeys = (npix: number): string[] => {
+      // source tiles that a cell needs: those it touches, and `ring` tiles around
+      const cellTileKeys = (npix: number, ring = 1): string[] => {
         let w = 1e9, s = 1e9, e = -1e9, n = -1e9;
         for (const [lon, lat] of hp.boundary(order, npix, 4)) { w = Math.min(w, lon); e = Math.max(e, lon); s = Math.min(s, lat); n = Math.max(n, lat); }
-        const tx0 = Math.max(0, lonToTileX(w, z) - 1), tx1 = Math.min(2 ** z - 1, lonToTileX(e, z) + 1);
-        const ty0 = Math.max(0, latToTileY(n, z) - 1), ty1 = Math.min(2 ** z - 1, latToTileY(s, z) + 1);
+        const tx0 = Math.max(0, lonToTileX(w, z) - ring), tx1 = Math.min(2 ** z - 1, lonToTileX(e, z) + ring);
+        const ty0 = Math.max(0, latToTileY(n, z) - ring), ty1 = Math.min(2 ** z - 1, latToTileY(s, z) + ring);
         const keys: string[] = [];
         for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) keys.push(`${x}/${y}`);
         return keys;
@@ -182,19 +195,10 @@ export async function bake(o: BakeOptions): Promise<any> {
       // 1. source tiles for the cells, plus one tile around
       const cand = new Set<string>();
       for (const npix of cellSet) for (const k of cellTileKeys(npix)) cand.add(k);
-      // skip descendants of empty ancestors (down from the coarsest source zoom of this run)
-      let list = [...cand].map((k) => k.split("/").map(Number) as [number, number]);
-      let pruned = 0;
-      for (let az = minZ; az < z && list.length; az++) {
-        const sh = z - az;
-        const anc = new Map<string, [number, number, number]>();
-        for (const [x, y] of list) anc.set(`${x >> sh}/${y >> sh}`, [az, x >> sh, y >> sh]);
-        const got = await fetcher.many([...anc.values()]);
-        const before = list.length;
-        list = list.filter(([x, y]) => got.has(`${az}/${x >> sh}/${y >> sh}`));
-        pruned += before - list.length;
-      }
-      log(`order ${order} (z${z})${chunkNo > 1 || chunks.length ? ` chunk ${chunkNo}` : ""}: cells ${cellSet.size}, candidate tiles ${cand.size}, pruned ${pruned}, fetch ${list.length}`);
+      // every candidate tile is asked for: skipping the descendants of a missing coarser tile would lose tiles that
+      // exist, and which ones would depend on the orders of the run
+      const list = [...cand].map((k) => k.split("/").map(Number) as [number, number]);
+      log(`order ${order} (z${z})${chunkNo > 1 || chunks.length ? ` chunk ${chunkNo}` : ""}: cells ${cellSet.size}, fetch ${list.length} tiles`);
       const gotRaw = await fetcher.many(list.map(([x, y]) => [z, x, y]));
       let rawBytesIn = 0; for (const v of gotRaw.values()) rawBytesIn += v.length;
       if (o.chunkBytes !== undefined && rawBytesIn > o.chunkBytes && chunk.length > 1) {
@@ -205,44 +209,81 @@ export async function bake(o: BakeOptions): Promise<any> {
         chunkNo--;
         continue;
       }
-      const tiles = [...gotRaw].map(([k, v]) => ({ x: Number(k.split("/")[1]), y: Number(k.split("/")[2]), bytes: v })).sort((a, b) => a.x - b.x || a.y - b.y);
       const fetchMs = Date.now() - c0;
 
       // 2. decode, measure the source extent, clip to cores
-      const decoded = tiles.map((t) => ({ t, layers: decodeSourceTile(t.bytes, srcFormat) }));
       const exts = new Set<number>();
-      for (const d of decoded) for (const l of d.layers) exts.add(l.extent);
-      if (exts.size > 1) throw new Error(`source extent is not the same everywhere at z${z}: ${[...exts]}`);
-      const E = exts.size ? [...exts][0]! : 4096;
-      let rx0 = Infinity, ry0 = Infinity, rx1 = -Infinity, ry1 = -Infinity;
-      for (const [x, y] of list) { if (x < rx0) rx0 = x; if (x > rx1) rx1 = x; if (y < ry0) ry0 = y; if (y > ry1) ry1 = y; }
-      const range: [number, number, number, number] = list.length ? [rx0 * E, ry0 * E, (rx1 + 1) * E, (ry1 + 1) * E] : [0, 0, 0, 0];
       const kept: Kept[] = [];
-      let copies = 0, bufferOnly = 0;
-      for (const { t, layers } of decoded) {
-        const cx0 = t.x * E, cy0 = t.y * E, cx1 = cx0 + E, cy1 = cy0 + E;
-        for (const l of layers) {
-          if (!layerOrder.includes(l.name)) layerOrder.push(l.name);
-          const ft = (fieldTypes[l.name] ??= {});
-          for (const f of l.features) {
-            copies++;
-            for (const [k, v] of Object.entries(f.props)) if (!(k in ft)) ft[k] = typeof v === "number" ? "Number" : typeof v === "boolean" ? "Boolean" : "String";
-            const parts = f.parts.map((p) => p.map(([x, y]) => [cx0 + x, cy0 + y] as Pt));
-            if (f.kind === "point") {
-              const inside = parts.flat().filter(([x, y]) => x >= cx0 && x < cx1 && y >= cy0 && y < cy1);
-              if (inside.length) kept.push({ layer: l.name, kind: "point", parts: inside.map((p) => [p]), props: f.props, id: f.id }); else bufferOnly++;
-            } else if (f.kind === "polygon") {
-              const rings = orientRings(parts.map(prepRing).filter((r) => r.length >= 3));
-              const cut = rings.map((r) => clipRingToBox(r, cx0, cy0, cx1, cy1)).filter((r): r is Pt[] => !!r);
-              if (cut.length) kept.push({ layer: l.name, kind: "polygon", parts: cut, props: f.props, id: f.id }); else bufferOnly++;
-            } else {
-              const pieces = parts.flatMap((p) => { const q = dedupePts(p); return q.length >= 2 ? clipLineToBox(q, cx0, cy0, cx1, cy1) : []; });
-              if (pieces.length) kept.push({ layer: l.name, kind: "line", parts: pieces, props: f.props, id: f.id }); else bufferOnly++;
+      let copies = 0, bufferOnly = 0, nonEmptyTiles = 0, E = 4096;
+      // wholeOnly: the further tiles read for a building add only whole features, so no other layer depends on them
+      const addTiles = (got: Map<string, Uint8Array>, wholeOnly: boolean) => {
+        const tiles = [...got].map(([k, v]) => ({ x: Number(k.split("/")[1]), y: Number(k.split("/")[2]), bytes: v })).sort((a, b) => a.x - b.x || a.y - b.y);
+        nonEmptyTiles += tiles.length;
+        const decoded = tiles.map((t) => ({ t, layers: decodeSourceTile(t.bytes, srcFormat) }));
+        for (const d of decoded) for (const l of d.layers) exts.add(l.extent);
+        if (exts.size > 1) throw new Error(`source extent is not the same everywhere at z${z}: ${[...exts]}`);
+        if (exts.size) E = [...exts][0]!;
+        for (const { t, layers } of decoded) {
+          const cx0 = t.x * E, cy0 = t.y * E, cx1 = cx0 + E, cy1 = cy0 + E;
+          for (const l of layers) {
+            if (wholeOnly && !wholeLayers.has(l.name)) continue;
+            if (!layerOrder.includes(l.name)) layerOrder.push(l.name);
+            const ft = (fieldTypes[l.name] ??= {});
+            for (const f of l.features) {
+              if (wholeOnly && f.kind !== "polygon") continue;
+              copies++;
+              for (const [k, v] of Object.entries(f.props)) if (!(k in ft)) ft[k] = typeof v === "number" ? "Number" : typeof v === "boolean" ? "Boolean" : "String";
+              const parts = f.parts.map((p) => p.map(([x, y]) => [cx0 + x, cy0 + y] as Pt));
+              if (f.kind === "point") {
+                const inside = parts.flat().filter(([x, y]) => x >= cx0 && x < cx1 && y >= cy0 && y < cy1);
+                if (inside.length) kept.push({ layer: l.name, kind: "point", parts: inside.map((p) => [p]), props: f.props, id: f.id }); else bufferOnly++;
+              } else if (f.kind === "polygon") {
+                const rings = orientRings(parts.map(prepRing).filter((r) => r.length >= 3));
+                const cut = rings.map((r) => clipRingToBox(r, cx0, cy0, cx1, cy1)).filter((r): r is Pt[] => !!r);
+                if (cut.length) kept.push({ layer: l.name, kind: "polygon", parts: cut, props: f.props, id: f.id }); else bufferOnly++;
+              } else {
+                const pieces = parts.flatMap((p) => { const q = dedupePts(p); return q.length >= 2 ? clipLineToBox(q, cx0, cy0, cx1, cy1) : []; });
+                if (pieces.length) kept.push({ layer: l.name, kind: "line", parts: pieces, props: f.props, id: f.id }); else bufferOnly++;
+              }
             }
           }
         }
+      };
+      addTiles(gotRaw, false);
+
+      // a building that goes on into tiles that were not read: read them too, until it is complete
+      let wholeAtRangeEdge = 0, wholeExtraTiles = 0;
+      if (wholeLayers.size) {
+        const core = new Set<string>();
+        for (const npix of cellSet) for (const k of cellTileKeys(npix, 0)) core.add(k);
+        const asked = new Set(cand);
+        for (let round = 0; ; round++) {
+          const groups = new Map<string, { rings: Pt[][] }[]>();
+          for (const k of kept) {
+            if (k.kind !== "polygon" || !wholeLayers.has(k.layer)) continue;
+            const g = `${k.layer}\n${propsKey(k.props)}`;
+            let a = groups.get(g); if (!a) groups.set(g, (a = []));
+            a.push({ rings: k.parts });
+          }
+          const more = tilesForWhole(groups.values(), E, 2 ** z, core, asked);
+          if (!more.tiles.size) break;
+          if (round === MAX_WHOLE_ROUNDS) { wholeAtRangeEdge = more.features; break; }
+          for (const k of more.tiles) asked.add(k);
+          const extra = [...more.tiles].map((k) => k.split("/").map(Number) as [number, number]);
+          const got = await fetcher.many(extra.map(([x, y]) => [z, x, y]));
+          list.push(...extra);
+          wholeExtraTiles += got.size;
+          for (const v of got.values()) rawBytesIn += v.length;
+          addTiles(got, true);
+        }
+        if (wholeExtraTiles) log(`  read ${wholeExtraTiles} further tiles to complete whole features`);
+        if (wholeAtRangeEdge) log(`  ${wholeAtRangeEdge} whole feature(s) still go on into tiles that were not read`);
       }
-      log(`  ${tiles.length} tiles (${(rawBytesIn / 1e6).toFixed(1)} MB), extent ${E}, ${copies} feature copies, ${kept.length} core pieces`);
+
+      let rx0 = Infinity, ry0 = Infinity, rx1 = -Infinity, ry1 = -Infinity;
+      for (const [x, y] of list) { if (x < rx0) rx0 = x; if (x > rx1) rx1 = x; if (y < ry0) ry0 = y; if (y > ry1) ry1 = y; }
+      const range: [number, number, number, number] = list.length ? [rx0 * E, ry0 * E, (rx1 + 1) * E, (ry1 + 1) * E] : [0, 0, 0, 0];
+      log(`  ${nonEmptyTiles} tiles (${(rawBytesIn / 1e6).toFixed(1)} MB), extent ${E}, ${copies} feature copies, ${kept.length} core pieces`);
 
       // 3. stitch per layer and property set, then to lon/lat
       const st: StitchStats = newStitchStats();
@@ -264,21 +305,24 @@ export async function bake(o: BakeOptions): Promise<any> {
           return m;
         };
         for (const g of groups("polygon").values()) {
+          const props = canonProps(g[0]!.props);
           const frags = g.map((k) => ({ rings: k.parts, id: k.id }));
           ls.polyFragments += frags.length;
           for (const f of frags) { const n = countSeamEdges(f.rings, E); seamBefore += n; ls.seamBefore += n; }
           const j0 = st.joinedPolygons;
           for (const s of stitchPolygons(frags, st, ctx, g[0]!.props)) {
             const n = countSeamEdges(s.rings, E); seamAfter += n; ls.seamAfter += n;
-            feats.push({ layer, geom: { type: "polygon", coords: s.rings.map((r) => r.map(toLL)) }, props: g[0]!.props, id: s.id });
+            // the same start and ring order whatever was read, before anything is computed from the rings
+            feats.push({ layer, geom: { type: "polygon", coords: canonPolygon(s.rings).map((r) => r.map(toLL)) }, props, id: s.id });
           }
           ls.joinedPolygons += st.joinedPolygons - j0;
         }
         for (const g of groups("line").values()) {
+          const props = canonProps(g[0]!.props);
           const j0 = st.joinedLines;
           ls.lineParts += g.reduce((a, k) => a + k.parts.length, 0);
           for (const s of stitchLines(g.flatMap((k) => k.parts.map((p) => ({ pts: p, id: k.id }))), st, ctx))
-            feats.push({ layer, geom: { type: "line", coords: [s.pts.map(toLL)] }, props: g[0]!.props, id: s.id });
+            feats.push({ layer, geom: { type: "line", coords: [s.pts.map(toLL)] }, props, id: s.id });
           ls.joinedLines += st.joinedLines - j0;
         }
         const seen = new Set<string>();
@@ -287,26 +331,10 @@ export async function bake(o: BakeOptions): Promise<any> {
           const key = `${propsKey(k.props)}\n${JSON.stringify(k.parts)}`;
           if (seen.has(key)) { st.dedupedPoints++; continue; }
           seen.add(key);
-          feats.push({ layer, geom: { type: "point", coords: k.parts.map((p) => p.map(toLL)) }, props: k.props, id: k.id });
+          feats.push({ layer, geom: { type: "point", coords: k.parts.map((p) => p.map(toLL)) }, props: canonProps(k.props), id: k.id });
         }
       }
       log(`  stitched ${feats.length} features; seam edges ${seamBefore} -> ${seamAfter}; failed groups ${st.failedGroups}; orphan holes ${st.orphanHoles}`);
-
-      // whole features (buildings) that reach the edge of the area that was read may have been cut by it: their cell can be wrong
-      // (a long footprint can then be written by two chunks, or by none). They are counted, not repaired.
-      let wholeAtRangeEdge = 0;
-      if (wholeLayers.size) {
-        const nn = 2 ** z * E;
-        const lon0 = (range[0] / nn) * 360 - 180, lon1 = (range[2] / nn) * 360 - 180;
-        const latOf = (gy: number) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * (gy / nn)))) * 180) / Math.PI;
-        const lat0 = latOf(range[1]), lat1 = latOf(range[3]);
-        const tol = 1e-9;
-        for (const f of feats) {
-          if (f.geom.type !== "polygon" || !wholeLayers.has(f.layer)) continue;
-          if (f.geom.coords.some((r) => r.some(([x, y]) => Math.abs(x - lon0) < tol || Math.abs(x - lon1) < tol || Math.abs(y - lat0) < tol || Math.abs(y - lat1) < tol))) wholeAtRangeEdge++;
-        }
-        if (wholeAtRangeEdge) log(`  ${wholeAtRangeEdge} whole feature(s) reach the edge of the area read for this chunk`);
-      }
 
       // 4. cells
       if (finest && !errLayer) {
@@ -340,10 +368,11 @@ export async function bake(o: BakeOptions): Promise<any> {
         const m = perCell.get(npix);
         const has = !!m && [...m.values()].some((v) => v.length);
         if (!has && !o.writeEmpty) continue;
-        const layers: OutLayer[] = [...layerOrder].sort().filter((l) => m?.has(l)).map((l) => ({ name: l, extent, features: m!.get(l)! }));
+        const layers: OutLayer[] = [...layerOrder].sort().filter((l) => m?.has(l)).map((l) => ({ name: l, extent, features: canonFeatures(m!.get(l)!) }));
         const raw = encodeCell(layers);
         if (!has) emptyWritten++;
         const gz = gzipSync(raw, { level: 6 });
+        gz[9] = 255; // the OS byte of the gzip header differs by platform (as in the writer)
         const { face, ix, iy } = hp.cellOf(order, npix);
         await dataFh.write(gz, 0, gz.length, dataOff);
         await sorter.add(tileRecord(faceIxIyToTileId(face, order, ix, iy), 0, dataOff, gz.length));
@@ -355,7 +384,7 @@ export async function bake(o: BakeOptions): Promise<any> {
       }
       chunkJobs.push({
         sourceZoom: z, sourceExtent: E,
-        fetch: { candidateTiles: cand.size, prunedTiles: pruned, requestedTiles: list.length, nonEmptyTiles: tiles.length, requests: fetcher.stats.requests - f0.requests, cacheHits: fetcher.stats.cacheHits - f0.cacheHits, emptyResponses: fetcher.stats.empty - f0.empty, networkBytes: fetcher.stats.bytes - f0.bytes, ms: fetchMs },
+        fetch: { candidateTiles: cand.size, requestedTiles: list.length, nonEmptyTiles, wholeExtraTiles, requests: fetcher.stats.requests - f0.requests, cacheHits: fetcher.stats.cacheHits - f0.cacheHits, emptyResponses: fetcher.stats.empty - f0.empty, networkBytes: fetcher.stats.bytes - f0.bytes, ms: fetchMs },
         jobMs: Date.now() - c0,
         sourceFeatures: feats.length, cutErrors, faceCrossingFeatures: ast.faceCrossing, wholeFeatures,
         decodedCopies: copies, coreFragments: kept.length, bufferOnlyCopies: bufferOnly, wholeAtRangeEdge,
@@ -373,6 +402,8 @@ export async function bake(o: BakeOptions): Promise<any> {
       };
       let merged: any = {};
       for (const cj of chunkJobs) merged = sumInto(merged, cj);
+      // a template source does not say its zoom range: an order with no source tile at all is not taken as empty ground
+      if (!merged.fetch?.nonEmptyTiles) throw new Error(`order ${order}: the source gave no tile at zoom ${z} for the boxes`);
       merged.sourceZoom = z; merged.sourceExtent = chunkJobs[0]?.sourceExtent ?? extent;
       const rawArr = sizes.map((s) => s.raw).sort((a, b) => a - b), gzArr = sizes.map((s) => s.gz).sort((a, b) => a - b);
       verr.sort((a, b) => a - b);
@@ -417,7 +448,7 @@ export async function bake(o: BakeOptions): Promise<any> {
       name: o.name ?? "equat bake",
       description: o.description ?? `Baked from ${o.source} at Order = source zoom - ${zOff}${o.maxZ !== undefined ? ` (source zoom at most ${o.maxZ})` : ""}. Pieces cut at source tile boundaries are stitched before cells are assigned.`,
       ...(o.attribution ? { attribution: o.attribution } : {}),
-      made: new Date().toISOString(),
+      made: madeAt(),
       source: `${src.describe} (${srcFormat}), orders ${orders.join("/")}, source zoom = Order + ${zOff}${o.maxZ !== undefined ? `, at most ${o.maxZ}` : ""}`,
       layers: stats.layersUnion,
       format: "mlt", minOrder: orders[0], maxOrder: orders[orders.length - 1], extent,
@@ -425,7 +456,7 @@ export async function bake(o: BakeOptions): Promise<any> {
       coverage: { bboxes: o.bboxes, emptyCellsWritten: !!o.writeEmpty },
       faces: [...perFace].sort((a, b) => a[0] - b[0]).map(([face, tiles]) => ({ face, tiles })),
       tiles: tileCount, bytes: rawBytes,
-      vector_layers: stats.layersUnion.map((id: string) => ({ id, fields: fieldTypes[id] ?? {}, minzoom: orders[0], maxzoom: orders[orders.length - 1] }))
+      vector_layers: stats.layersUnion.map((id: string) => ({ id, fields: fieldTypes[id] ?? {}, minzoom: orders[0], maxzoom: orders[orders.length - 1] })).map((l) => ({ ...l, fields: canonProps(l.fields) }))
     };
     try {
       const res = await writeEquat({

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { decodeTile, encodeTile } from "@maplibre/mlt";
 import { open } from "@equat/reader";
-import { Healpix, cellsInBbox } from "../packages/bake/src/healpix.js";
+import { Healpix, cellBlocksInBbox, cellsInBbox } from "../packages/bake/src/healpix.js";
 import { area2, clipRingToBox, clipLineToBox, type Pt } from "../packages/bake/src/geom.js";
 import { newStitchStats, stitchLines, stitchPolygons } from "../packages/bake/src/stitch.js";
 import { encodeCell } from "../packages/bake/src/encode.js";
@@ -45,6 +45,23 @@ describe("healpix", () => {
     const box: [number, number, number, number] = [141.3, 43.0, 141.4, 43.1];
     const cells = new Set(cellsInBbox(hp, box, 12));
     for (let i = 0; i < 2000; i++) expect(cells.has(hp.lonLatToNest(141.3 + rnd() * 0.1, 43 + rnd() * 0.1, 12))).toBe(true);
+  });
+});
+
+describe("cell blocks", () => {
+  it("cellBlocksInBbox gives exactly the cells of cellsInBbox, each once, whatever the block height", () => {
+    const hp = new Healpix("authalic", "GRS80");
+    const boxes: [number, number, number, number][] = [[141.3, 43.0, 141.4, 43.1], [139.6, 35.55, 139.9, 35.8], [143.9, 44.1, 144.3, 44.2]];
+    for (const box of boxes) for (const order of [9, 12, 14]) {
+      const want = cellsInBbox(hp, box, order);
+      for (const rows of [8, 9, 33, undefined]) {
+        const got: number[] = [];
+        for (const b of cellBlocksInBbox(hp, box, order, rows)) got.push(...b);
+        expect(got.length).toBe(want.length);
+        expect(new Set(got).size).toBe(got.length);
+        expect([...got].sort((a, b) => a - b)).toEqual(want);
+      }
+    }
   });
 });
 
@@ -201,6 +218,18 @@ describe("max-z and split-order", () => {
       const a = await dump(path.join(dir, "whole.equat")), b = await dump(path.join(dir, "split.equat"));
       expect(b.size).toBe(a.size);
       for (const [id, v] of a) expect(b.get(id)).toBe(v);
+      // by a budget of source tiles: also the same tiles, in more than one chunk,
+      const budget = await bake({ ...common, output: path.join(dir, "budget.equat"), chunkTiles: 20 });
+      expect(budget.jobs[12].chunks).toBeGreaterThan(1);
+      const c = await dump(path.join(dir, "budget.equat"));
+      expect(c.size).toBe(a.size);
+      for (const [id, v] of a) expect(c.get(id)).toBe(v);
+      // a byte limit cuts a chunk in two cell halves (and reads again); the tiles stay the same
+      const cut = await bake({ ...common, output: path.join(dir, "cut.equat"), chunkTiles: 1000, chunkBytes: 1 });
+      expect(cut.jobs[12].chunks).toBeGreaterThan(1);
+      const d = await dump(path.join(dir, "cut.equat"));
+      expect(d.size).toBe(a.size);
+      for (const [id, v] of a) expect(d.get(id)).toBe(v);
     } finally { await fs.rm(dir, { recursive: true, force: true }); }
   });
 });

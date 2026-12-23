@@ -187,3 +187,32 @@ export function cellsInBbox(hp: Healpix, [w, s, e, n]: BBox, order: number): num
   for (const c of edge) cand.add(c);
   return [...cand].sort((a, b) => a - b);
 }
+
+/**
+ * The same cells as `cellsInBbox`, in blocks of rows of the sampling grid, so that no Set has to hold all cells of a big box
+ * (a Set stops at about 16.7 million entries). Every cell is in exactly one block; the cells of a block are sorted.
+ * `rowsPerBlock` is at least 8 (a cell is 4 sample rows high, so a cell can only show up in two blocks next to each other).
+ */
+export function* cellBlocksInBbox(hp: Healpix, [w, s, e, n]: BBox, order: number, rowsPerBlock?: number): Generator<number[]> {
+  const cellDeg = 90 / 2 ** order;
+  const dLat = cellDeg * 0.25;
+  const midLat = Math.min(89, Math.max(-89, (s + n) / 2));
+  const dLon = (cellDeg * 0.25) / Math.max(0.05, Math.cos(midLat * D2R));
+  const nLon = Math.floor((e - w) / dLon + 1e-9) + 1;
+  const rows = Math.max(8, rowsPerBlock ?? Math.floor(4_000_000 / Math.max(1, nLon)));
+  const edge = new Set<number>();
+  for (let lon = w; lon <= e + 1e-12; lon += dLon / 4) { edge.add(hp.lonLatToNest(Math.min(lon, e), s, order)); edge.add(hp.lonLatToNest(Math.min(lon, e), n, order)); }
+  for (let lat = s; lat <= n + 1e-12; lat += dLat / 4) { edge.add(hp.lonLatToNest(w, Math.min(lat, n), order)); edge.add(hp.lonLatToNest(e, Math.min(lat, n), order)); }
+  let prev = new Set<number>();
+  let first = true;
+  for (let lat = s; lat <= n + 1e-12; ) {
+    const cur = new Set<number>();
+    for (let r = 0; r < rows && lat <= n + 1e-12; r++, lat += dLat) for (let lon = w; lon <= e + 1e-12; lon += dLon) cur.add(hp.lonLatToNest(lon, Math.min(lat, n), order));
+    const out: number[] = [];
+    // the cells of the box edge come out once, in the first block, whether or not that block has them
+    for (const c of cur) if (!prev.has(c) && (first || !edge.has(c))) out.push(c);
+    if (first) { for (const c of edge) if (!cur.has(c)) out.push(c); first = false; }
+    prev = cur;
+    if (out.length) yield out.sort((a, b) => a - b);
+  }
+}

@@ -8,7 +8,7 @@
 import fs from "node:fs/promises";
 import { decodeTile } from "@maplibre/mlt";
 import { open } from "@equat/reader";
-import { Healpix, cellsInBbox, type BBox } from "./healpix.js";
+import { Healpix, cellBlocksInBbox, cellsInBbox, type BBox } from "./healpix.js";
 import { MAX_TILE_BYTES } from "./bake.js";
 
 export interface BakeVerifyResult { ok: boolean; lines: string[] }
@@ -34,22 +34,26 @@ export async function verifyBake(file: string, opt: { bboxes?: BBox[]; allowEmpt
     const allowEmpty = opt.allowEmpty ?? !meta.coverage?.emptyCellsWritten;
     if (bboxes) {
       for (let order = h.minOrder; order <= h.maxOrder; order++) {
-        const cells = new Set<number>();
-        for (const b of bboxes) for (const c of cellsInBbox(hp, b, order)) cells.add(c);
+        // one box is streamed in blocks (no Set of all cells); several boxes may overlap, so they are merged
+        const blocks: Iterable<number[]> = bboxes.length === 1 ? cellBlocksInBbox(hp, bboxes[0]!, order) : (() => { const all = new Set<number>(); for (const b of bboxes) for (const c of cellsInBbox(hp, b, order)) all.add(c); return [[...all]]; })();
+        let nCells = 0;
         let present = 0, maxRaw = 0, features = 0, bad = 0;
         const layers = new Set<string>();
-        for (const npix of cells) {
-          const { face, ix, iy } = hp.cellOf(order, npix);
-          const t = await ar.getTile(face, order, ix, iy, { decompress: true });
-          if (!t) continue;
-          present++;
-          maxRaw = Math.max(maxRaw, t.byteLength);
-          try {
-            for (const ft of decodeTile(new Uint8Array(t))) { layers.add(ft.name); features += ft.getFeatures().length; }
-          } catch { bad++; }
+        for (const block of blocks) {
+          nCells += block.length;
+          for (const npix of block) {
+            const { face, ix, iy } = hp.cellOf(order, npix);
+            const t = await ar.getTile(face, order, ix, iy, { decompress: true });
+            if (!t) continue;
+            present++;
+            maxRaw = Math.max(maxRaw, t.byteLength);
+            try {
+              for (const ft of decodeTile(new Uint8Array(t))) { layers.add(ft.name); features += ft.getFeatures().length; }
+            } catch { bad++; }
+          }
         }
-        check(`order${order}-cells`, (allowEmpty ? true : present === cells.size) && maxRaw < MAX_TILE_BYTES && bad === 0,
-          `${present}/${cells.size} cells present (${cells.size - present} empty${allowEmpty ? ", allowed" : ""}), undecodable ${bad}, max raw ${maxRaw} B, ${features} features, layers ${[...layers].sort().join(",")}`);
+        check(`order${order}-cells`, (allowEmpty ? true : present === nCells) && maxRaw < MAX_TILE_BYTES && bad === 0,
+          `${present}/${nCells} cells present (${nCells - present} empty${allowEmpty ? ", allowed" : ""}), undecodable ${bad}, max raw ${maxRaw} B, ${features} features, layers ${[...layers].sort().join(",")}`);
       }
     }
     const sp = opt.statsPath;

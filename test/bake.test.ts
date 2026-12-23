@@ -155,6 +155,56 @@ describe("bake (synthetic source)", () => {
   });
 });
 
+describe("max-z and split-order", () => {
+  // two source tiles at z12; buildings (whole), a polygon over the tile edge, and a line over both tiles
+  const z = 12, E = 4096, lon = 141.35, lat = 43.06;
+  const n = 2 ** z, r = (lat * Math.PI) / 180;
+  const x0 = Math.floor(((lon + 180) / 360) * n);
+  const y0 = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
+  const sq = (cx: number, cy: number, h: number): [number, number][] => [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]];
+  const tileBytes = (tx: number): Uint8Array => {
+    const off = (tx - x0) * E;
+    const blds = [];
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 4; j++) blds.push({ geometry: { type: "Polygon" as const, coordinates: [sq(300 + i * 330, 400 + j * 1000, 60)] }, properties: { k: i } });
+    return encodeTile([
+      { name: "BldA", extent: E, features: blds },
+      { name: "WA", extent: E, features: [{ geometry: { type: "Polygon", coordinates: [sq(E - off, 2000, 900)] }, properties: { w: 1 } }] },
+      { name: "RdCL", extent: E, features: [{ geometry: { type: "LineString", coordinates: [[-off, 1500], [2 * E - off, 2600]] }, properties: { c: 1 } }] }
+    ]);
+  };
+  const calls: number[] = [];
+  const src = {
+    format: "mlt" as const, describe: "synthetic",
+    async get(zz: number, x: number, y: number) { calls.push(zz); if (zz > z || zz < z - 3) return null; if (zz === z && (y !== y0 || (x !== x0 && x !== x0 + 1))) return null; if (zz < z) return tileBytes(x0); return tileBytes(x); },
+    async close() {}
+  };
+  const bboxes: [number, number, number, number][] = [[lon - 0.005, lat - 0.02, lon + 0.2, lat + 0.02]];
+  const dump = async (file: string) => {
+    const a = await open(file); const out = new Map<number, string>();
+    try { for await (const e of a.entries()) out.set(e.tileId, Buffer.from((await a.getTileById(e.tileId, { decompress: true }))!).toString("base64")); } finally { await a.close(); }
+    return out;
+  };
+  it("--max-z caps the source zoom, and a split bake equals the whole bake tile by tile", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "equat-split-test-"));
+    try {
+      const common = { source: "synthetic", sourceOverride: src, bboxes, orders: [11, 12], zOffset: 3, maxZ: z, tmpDir: dir, lat: "authalic" as const, ellipsoid: "GRS80" as const };
+      calls.length = 0;
+      const whole = await bake({ ...common, output: path.join(dir, "whole.equat") });
+      expect(Math.max(...calls)).toBe(z); // order 12 + 3 = 15 would be 15
+      expect(whole.jobs[12].sourceZoom).toBe(z);
+      expect(whole.jobs[11].sourceZoom).toBe(z);
+      const split = await bake({ ...common, output: path.join(dir, "split.equat"), splitOrder: 10 });
+      expect(split.jobs[12].chunks).toBeGreaterThan(1);
+      expect(split.jobs[11].targetCells).toBe(whole.jobs[11].targetCells);
+      expect(split.jobs[12].bakedTiles).toBe(whole.jobs[12].bakedTiles);
+      expect(split.jobs[12].wholeFeatures).toBe(whole.jobs[12].wholeFeatures);
+      const a = await dump(path.join(dir, "whole.equat")), b = await dump(path.join(dir, "split.equat"));
+      expect(b.size).toBe(a.size);
+      for (const [id, v] of a) expect(b.get(id)).toBe(v);
+    } finally { await fs.rm(dir, { recursive: true, force: true }); }
+  });
+});
+
 describe("latitude and ellipsoid values", () => {
   it("rejects unknown values instead of placing tiles wrongly", () => {
     expect(() => new Healpix("authalc" as never)).toThrow(/unknown lat/);

@@ -133,5 +133,9 @@ export class TileFetcher {
   }
 
   /** Forget the bytes (the empty marks stay). */
-  release(): void { this.mem.clear(); }
+  /**
+   * Forget the tiles of a finished chunk, the missing ones too: a country has tens of millions of tiles without
+   * data, more than a Set can hold. Asking again for one near a chunk edge is cheap.
+   */
+  release(): void { this.mem.clear(); this.empty.clear(); }
 }

@@ -13,7 +13,7 @@ import { canonPolygon } from "../packages/bake/src/canon.js";
 import { newStitchStats, stitchPolygons } from "../packages/bake/src/stitch.js";
 import { verifyBake } from "../packages/bake/src/verify.js";
 import { assemble } from "../packages/writer/src/tilepack.js";
-import type { TileSource } from "../packages/bake/src/source.js";
+import { TileFetcher, type TileSource } from "../packages/bake/src/source.js";
 
 const E = 4096, lat = 43.06;
 const tileX = (lon: number, z: number) => Math.floor(((lon + 180) / 360) * 2 ** z);
@@ -184,5 +184,18 @@ describe("nothing is left out or left broken without a word", () => {
       await assemble(out, [{ file: part, length: 3 }]);
       expect(await fs.readFile(out, "utf8")).toBe("abc");
     });
+  });
+});
+
+describe("TileFetcher", () => {
+  it("forgets missing tiles too when a chunk is done", async () => {
+    let calls = 0;
+    const f = new TileFetcher({ format: "mlt", describe: "synthetic", async close() {}, async get() { calls++; return null; } });
+    await f.many([[3, 1, 1]]);
+    await f.many([[3, 1, 1]]);
+    expect(calls).toBe(1);
+    f.release();
+    await f.many([[3, 1, 1]]);
+    expect(calls).toBe(2);
   });
 });

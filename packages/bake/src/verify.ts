@@ -85,7 +85,9 @@ export async function verifyBake(file: string, opt: { bboxes?: BBox[]; allowEmpt
           `target ${job.targetCells}, baked ${job.bakedTiles}, empty ${job.emptyCells}, max ${job.sizeRaw?.max} B, seam edges ${job.seamEdgesBefore} -> ${job.seamEdgesAfter}, failed stitch groups ${job.stitch.failedGroups}, orphan holes ${job.stitch.orphanHoles}, face-crossing features ${job.faceCrossingFeatures}`);
       }
       const ve = stats.vertexErrorM;
-      if (ve) check("stats-vertex-error", ve.p99 < 0.15, `layer ${stats.errorLayer}, n=${ve.samples}: mean=${ve.mean.toFixed(3)} m p99=${ve.p99.toFixed(3)} m max=${ve.max.toFixed(2)} m, over 0.5 m: ${ve.over0_5m}`);
+      // 1.55 units of the grid at the finest order, where the error is measured: 0.15 m at order 14
+      const unitM = (6371007 * Math.sqrt(Math.PI / 3)) / 2 ** h.maxOrder / (meta.extent ?? 4096), limit = 1.55 * unitM;
+      if (ve) check("stats-vertex-error", ve.p99 < limit, `limit ${limit.toFixed(3)} m, layer ${stats.errorLayer}, n=${ve.samples}: mean=${ve.mean.toFixed(3)} m p99=${ve.p99.toFixed(3)} m max=${ve.max.toFixed(2)} m, over 0.5 m: ${ve.over0_5m}`);
     }
   } finally { await ar.close(); }
   lines.push(failures ? `${failures} check(s) FAILED` : "all checks passed");

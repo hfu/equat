@@ -364,3 +364,8 @@ EqualTiles SPEC `5a8ebc6` と条文ごとに照合し、`documents/INTEROP.md` �
 - 図形は、既定で約 2,000 枚を等間隔に選んで見る(`--max-tiles`)。画像・標高・surfels のタイルの中身は見ない。
 - 切り口は、相手の無いものが 5% を超えたときだけ不合格。線の端のように正しい理由で相手が無いことがあり、公開中の Tahiti の束で 1.2%、札幌で 0.1%。細かい比較は数字で見る。
 - healpy との照合は `scripts/check-healpy.mjs`。参照値(EqualTiles の試験データ、MIT)は写さず、実行時に読む。
+
+## D29 プラグインを `3d470bd` に更新(2026-12-25、I13)
+
+- maplibre-gl-equaltiles を `f78f77f` → `3d470bd` に。置き場は yuiseki → dwg7、ライセンスは MIT → Unlicense。ソースの差は `stitch.ts` だけ。
+- デモを作り直した(D24 の読み手と接続層も入る)。Tahiti は Mercator と globe で `.equat` と 12 ファイル形式が全画素一致(1,328,600 画素)。札幌は公開中の版と、描かれた建物・道路・水域の数が同じ。

@@ -53,4 +53,4 @@ npm install && npm run build && npm test
 - [x] EqualTiles SPEC `e20f792` への追従(2026-12-20): プラグインを `f78f77f` に更新(自前パッチは削除)、`lat` / `ellipsoid` の不正値はエラー、建物は切らずに重心のタイルへ(D15)。
 - [x] yotei のフィードバック(2026-12-23): Chromium の HTTP 読み出し、pack の bounds、SPEC の文言(D16)。まとめ読みと worker 対応は後で。
 - [x] 全国 bake の準備、`parts` への対応(2026-12-24): D17〜D21。
-- [ ] EqualTiles SPEC `5a8ebc6` との相互運用(2026-12-25〜): 照合は `documents/INTEROP.md`、計画は `documents/notes/interop-plan-2026-12-25.md`(D22)。文書、I1(D23)、I4〜I10(D24)は済み。I2 も済み(D25)。I11 は今の形を保つと決定。I3 も済み(D27)。I12 は `equat check`(D28)。残りは I13。
+- [x] EqualTiles SPEC `5a8ebc6` との相互運用(2026-12-25〜): 照合は `documents/INTEROP.md`、計画は `documents/notes/interop-plan-2026-12-25.md`(D22)。文書、I1(D23)、I4〜I10(D24)は済み。I2 も済み(D25)。I11 は今の形を保つと決定。I3 も済み(D27)。I12 は `equat check`(D28)。I13 も済み(D29)。計画の項目はすべて終わった。

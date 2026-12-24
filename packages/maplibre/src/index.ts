@@ -1,5 +1,5 @@
 /**
- * A thin bridge between an .equat file and maplibre-gl-equaltiles (MIT, yuiseki).
+ * A thin bridge between an .equat file and maplibre-gl-equaltiles (by yuiseki).
  *
  * The plugin's `EqualTilesArchive` can take two replacements through its options:
  * `index` (instead of fetching index.json) and `readTile` (instead of reading face{f}.pmtiles).

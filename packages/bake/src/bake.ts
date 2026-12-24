@@ -22,7 +22,7 @@ import { canonFeatures, canonPolygon, canonProps } from "./canon.js";
 import { tilesForWhole } from "./whole.js";
 import { assignToCells, assignWhole, type LLGeom, type LL } from "./assign.js";
 import { encodeCell, type OutFeature, type OutLayer, type PropValue } from "./encode.js";
-import { decodeSourceTile } from "./decode.js";
+import { decodeSourceTile, usualExtent } from "./decode.js";
 import { TileFetcher, openSource, type SourceFormat, type TileSource } from "./source.js";
 
 export const MAX_TILE_BYTES = 512 * 1024;
@@ -118,6 +118,8 @@ export async function bake(o: BakeOptions): Promise<any> {
   const tmp = await fs.mkdtemp(path.join(o.tmpDir ?? path.dirname(path.resolve(o.output)), ".equat-bake-"));
   const stats: any = { equatBake: 1, source: o.source, sourceFormat: srcFormat, lat: hp.lat, ellipsoid: hp.ellipsoid, extent, wholeLayers: [...wholeLayers], jobs: {}, layersUnion: [] as string[], notes: [] as string[], limits: [] };
   const fieldTypes: Record<string, Record<string, string>> = {};
+  /** "z/x/y layer extent" of the source layers that were scaled to 4096 */
+  const rescaled = new Set<string>();
   try {
     const dataFh = await fs.open(path.join(tmp, "tiles.bin"), "w");
     let dataOff = 0;
@@ -219,7 +221,16 @@ export async function bake(o: BakeOptions): Promise<any> {
       const addTiles = (got: Map<string, Uint8Array>, wholeOnly: boolean) => {
         const tiles = [...got].map(([k, v]) => ({ x: Number(k.split("/")[1]), y: Number(k.split("/")[2]), bytes: v })).sort((a, b) => a.x - b.x || a.y - b.y);
         nonEmptyTiles += tiles.length;
-        const decoded = tiles.map((t) => ({ t, layers: decodeSourceTile(t.bytes, srcFormat) }));
+        const decoded = tiles.map((t) => ({
+          t, layers: decodeSourceTile(t.bytes, srcFormat).map((l) => {
+            const u = usualExtent(l), id = `${z}/${t.x}/${t.y} ${l.name} ${l.extent}`;
+            if (u !== l && !rescaled.has(id)) {
+              rescaled.add(id);
+              if (rescaled.size <= 20) log(`  warning: ${id}: extent scaled to 4096`);
+            }
+            return u;
+          })
+        }));
         for (const d of decoded) for (const l of d.layers) exts.add(l.extent);
         if (exts.size > 1) throw new Error(`source extent is not the same everywhere at z${z}: ${[...exts]}`);
         if (exts.size) E = [...exts][0]!;
@@ -426,6 +437,7 @@ export async function bake(o: BakeOptions): Promise<any> {
       log(`  baked ${jobTiles} tiles (${(jobBytes / 1e6).toFixed(2)} MB raw), empty cells ${stats.jobs[order].emptyCells}, max ${rawArr[rawArr.length - 1] ?? 0} B`);
     }
     await dataFh.close();
+    stats.rescaledExtent = [...rescaled].sort();
     stats.limits.push("A feature that crosses a face edge keeps only the part on the face of its first vertex (counted in faceCrossingFeatures).");
     stats.limits.push("A stitch group that fails keeps its pieces as they are (stitch.failedGroups).");
     if (!tileCount) throw new Error("no tiles were baked");

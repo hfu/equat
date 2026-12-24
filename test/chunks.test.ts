@@ -199,3 +199,29 @@ describe("TileFetcher", () => {
     expect(calls).toBe(2);
   });
 });
+
+describe("a source layer with an extent far beyond any tile grid", () => {
+  // GSI's z8/224/113 has extent 2^24 where every other tile of z8 has 4096
+  it("is scaled to 4096 and gives the same file as if it had been 4096", async () => {
+    const z = 13, lon = 141.36, tx = tileX(lon, z), ty = tileY(lat, z), big = 4096 * E;
+    const rect = (x0: number, x1: number, k: number) => ({ type: "polygon" as const, parts: [[[x0, 1000 * k], [x1, 1000 * k], [x1, 1200 * k], [x0, 1200 * k]] as Pt[]], props: { n: "sea" } });
+    const src = (k: number) => source((zz, x, y) => zz !== z || y !== ty ? []
+      : x === tx ? [
+        { name: "WA", extent: E * k, features: [rect(3000 * k, (E + 80) * k, k)] },
+        // one unit inside the far edge of the tile: scaling must not move it out of the tile
+        { name: "Anno", extent: E * k, features: [{ type: "point", parts: [[[E * k - 1, 2000 * k]]] as Pt[][], props: { n: "a" } }] }
+      ]
+      : x === tx + 1 ? [{ name: "WA", extent: E, features: [{ ...rect(-80, 500, 1) }] }] : []);
+    await withDir(async (dir) => {
+      const files: Buffer[] = [];
+      for (const [name, k] of [["plain", 1], ["big", big / E]] as const) {
+        const file = path.join(dir, `${name}.equat`);
+        const stats = await bake({ source: "synthetic", sourceOverride: src(k), output: file, bboxes: [[lon - 0.02, lat - 0.02, lon + 0.07, lat + 0.02]], orders: [11], zOffset: 2, tmpDir: dir });
+        expect(stats.rescaledExtent).toEqual(k === 1 ? [] : [`13/${tx}/${ty} Anno ${big}`, `13/${tx}/${ty} WA ${big}`]);
+        expect((await layersOf(file)).some((l) => l.name === "Anno")).toBe(true);
+        files.push(await fs.readFile(file));
+      }
+      expect(files[1]!.equals(files[0]!)).toBe(true);
+    });
+  }, 60000);
+});

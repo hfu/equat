@@ -23,11 +23,16 @@ export interface EqualTilesIndex {
   [key: string]: unknown;
 }
 
-const KNOWN_LAT = new Set(["geodetic", "authalic"]);
+export const KNOWN_LAT = new Set(["geodetic", "authalic"]);
 /** Ellipsoids of ET SPEC section 2 and their body. Names are compared without case: published Moon bundles write "Moon". */
 const BODY: Record<string, string> = { WGS84: "earth", GRS80: "earth", MOON: "moon", MERCURY: "mercury", VENUS: "venus", MARS: "mars" };
 /** Values of `kind` in ET SPEC section 7. A missing `kind` is a vector bundle. */
-const KNOWN_KIND = new Set(["raster-dem", "raster", "surfels"]);
+export const KNOWN_KIND = new Set(["raster-dem", "raster", "surfels"]);
+/** "earth", "moon", "mercury", "venus" or "mars"; undefined for a name that ET SPEC does not have. Missing means WGS84. */
+export function bodyOf(ellipsoid: unknown): string | undefined {
+  const name = String(ellipsoid ?? "WGS84").toUpperCase();
+  return Object.hasOwn(BODY, name) ? BODY[name] : undefined;
+}
 /** Keys of the metadata that are not part of EqualTiles' index.json. */
 const NOT_INDEX = new Set(["equaltiles", "vector_layers", "parts"]);
 /** These came from the archives, not from the catalog, in files without `equaltiles.archive`. */
@@ -95,8 +100,7 @@ export class EquatArchive {
 
   /** "earth", "moon", "mercury", "venus" or "mars"; undefined for an ellipsoid that ET SPEC does not name. */
   get body(): string | undefined {
-    const name = String(this.metadata?.ellipsoid ?? "WGS84").toUpperCase();
-    return Object.hasOwn(BODY, name) ? BODY[name] : undefined;
+    return bodyOf(this.metadata?.ellipsoid);
   }
 
   /** False when `kind`, `lat` or `ellipsoid` has a value this reader does not know: the tiles must not be drawn. */

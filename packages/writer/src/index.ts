@@ -7,5 +7,6 @@ export { writePmtilesFile } from "./pmtilesWrite.js";
 export { ExternalSorter, BufWriter, getU64 } from "./extsort.js";
 export { show } from "./show.js";
 export { PmtilesFile } from "./pmtilesFace.js";
+export { listBundle, checkTile } from "./bundle.js";
 export { parseManifest, sha256 } from "./util.js";
 export { tileRecord, TILE_REC, DirBuilder } from "./tilepack.js";

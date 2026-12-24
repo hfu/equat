@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Healpix } from "../packages/bake/src/healpix.js";
-import { assignToCells, type LL } from "../packages/bake/src/assign.js";
+import { assignToCells, assignWhole, project, type LL } from "../packages/bake/src/assign.js";
 
 const hp = new Healpix("authalic");
 const order = 11;
@@ -43,5 +43,56 @@ describe("assignToCells", () => {
     const alone = cell(near);
     expect(alone).toHaveLength(1);
     expect(cell([...near, ...far])).toEqual(alone);
+  });
+});
+
+describe("edges bend with the grid", () => {
+  // largest distance of points of the true lon/lat edge from the projected part, in units of the extent grid
+  const off = (hp: Healpix, face: number, a: LL, b: LL, order: number) => {
+    const units = 2 ** order * 4096;
+    const P = project(hp, face, [a, b], false, 90 / 2 ** order / 4, units);
+    let max = 0;
+    for (let i = 0; i <= 200; i++) {
+      const p = hp.toFaceXY(face, a[0] + ((b[0] - a[0]) * i) / 200, a[1] + ((b[1] - a[1]) * i) / 200);
+      let d = Infinity;
+      for (let k = 0; k + 1 < P.length; k++) {
+        const [x, y] = P[k]!, dx = P[k + 1]![0] - x, dy = P[k + 1]![1] - y, l = dx * dx + dy * dy;
+        const t = l ? Math.max(0, Math.min(1, ((p[0] - x) * dx + (p[1] - y) * dy) / l)) : 0;
+        d = Math.min(d, Math.hypot(p[0] - x - t * dx, p[1] - y - t * dy));
+      }
+      max = Math.max(max, d);
+    }
+    return max * units;
+  };
+  for (const lat of ["authalic", "geodetic"] as const) it(`stays within half a unit at every order (${lat})`, () => {
+    const hp = new Healpix(lat, "GRS80"), fold = hp.foldLat(1)!;
+    let max = 0;
+    for (let order = 0; order <= 14; order++) {
+      const L = 90 / 2 ** order / 4;
+      // face, a point on it: the fold north and south, the cap, the belt, the equator
+      for (const [face, lon, la] of [[1, 141, fold], [9, 141, -fold], [1, 124, fold], [1, 130, 70], [1, 141, 25], [5, 92, 0]] as const)
+        for (const [dx, dy] of [[0, 1], [1, 0], [0.7, 0.7], [0.7, -0.7]] as const) for (const s of [0.2, 0.5]) for (const len of [0.99, 2.7]) {
+          if (order < 2 && len > 1) continue;
+          const l = L * len, a: LL = [lon - dx * l * s, la - dy * l * s], b: LL = [a[0] + dx * l, a[1] + dy * l];
+          if (Math.max(Math.abs(a[1]), Math.abs(b[1])) > 89.9) continue;
+          max = Math.max(max, off(hp, face, a, b, order));
+        }
+    }
+    expect(max).toBeLessThanOrEqual(0.5);
+  });
+  it("puts a point on the fold in lines, polygons and whole buildings", () => {
+    const order = 13, fold = hp.foldLat(1)!, L = 0.002;
+    const ring: LL[] = [[141, fold - L], [141.001, fold - L], [141.001, fold + L], [141, fold + L]];
+    const parts = (ps: { npix: number; parts: [number, number][][] }[]) => ps.flatMap((p) => { const c = hp.cellOf(order, p.npix); return p.parts.flat().map(([x, y]) => [c.ix * 4096 + x, c.iy * 4096 + y]); });
+    const f = hp.toFaceXY(1, 141, fold).map((v) => v * 2 ** order * 4096) as [number, number];
+    const near = (pts: number[][]) => Math.min(...pts.map(([x, y]) => Math.hypot(x! - f[0], y! - f[1])));
+    const st = { faceCrossing: 0 };
+    expect(near(parts(assignToCells(hp, { type: "line", coords: [[ring[0]!, ring[3]!]] }, order, 4096, st)))).toBeLessThan(1);
+    expect(near(parts(assignToCells(hp, { type: "polygon", coords: [ring] }, order, 4096, st)))).toBeLessThan(1);
+    expect(near(parts(assignWhole(hp, { type: "polygon", coords: [ring] }, order, 4096)))).toBeLessThan(1);
+  });
+  it("adds nothing where the edges are straight enough", () => {
+    const ring = sq(0, 0.001);
+    expect(project(hp, 1, ring, true, 90 / 2 ** 14 / 4, 2 ** 14 * 4096)).toHaveLength(ring.reduce((n, a, i) => { const b = ring[(i + 1) % 4]!; return n + Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (90 / 2 ** 14 / 4)); }, 0));
   });
 });

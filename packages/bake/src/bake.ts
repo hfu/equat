@@ -434,6 +434,7 @@ export async function bake(o: BakeOptions): Promise<any> {
       }
       for (const l of layerOrder) if (!stats.layersUnion.includes(l)) stats.layersUnion.push(l);
       stats.layersUnion.sort();
+      if (merged.faceCrossingFeatures) log(`  warning: ${merged.faceCrossingFeatures} features cross a face edge; only the part on the face of their first vertex is written`);
       log(`  baked ${jobTiles} tiles (${(jobBytes / 1e6).toFixed(2)} MB raw), empty cells ${stats.jobs[order].emptyCells}, max ${rawArr[rawArr.length - 1] ?? 0} B`);
     }
     await dataFh.close();

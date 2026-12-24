@@ -2,8 +2,8 @@
  * Cell assignment: geometry in lon/lat -> pieces in the extent grid of each HEALPix cell it touches.
  *
  * The feature is cut in face coordinates (where cell edges are straight lines), after its edges are
- * densified in lon/lat so that no segment is longer than about 1/4 of a cell. The face is the face of the
- * first vertex. Cells outside that face are not made: that part of a feature is dropped (known limit).
+ * densified in lon/lat: no segment is longer than about 1/4 of a cell, and none is further than half a unit of the
+ * extent grid from the curve that the edge is in face coordinates. The face is the face of the first vertex. Cells outside that face are not made: that part of a feature is dropped (known limit).
  */
 import ClipperLib from "clipper-lib";
 import type { Healpix } from "./healpix.js";
@@ -28,6 +28,55 @@ export function densify(part: LL[], closed: boolean, maxStepDeg: number): LL[] {
     for (let k = 1; k < steps; k++) out.push([a[0] + (dLon * k) / steps, a[1] + (dLat * k) / steps]);
   }
   if (!closed && n) out.push(part[n - 1]!);
+  return out;
+}
+
+/** Largest distance allowed between a straight segment and the true curve, in units of the extent grid (under half a unit). */
+const BEND_TOL = 0.4;
+/**
+ * Away from |z| = 2/3, a segment of L degrees is at most BEND * L^2 face widths from its curve: the second derivative of the
+ * projection is below about 1.9 per rad^2, also outside the face, and 1.9 * (pi/180)^2 / 8 = 7.2e-5.
+ */
+const BEND = 8e-5;
+
+function distToSegment(p: [number, number], a: [number, number], b: [number, number]): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+/**
+ * Face coordinates of a part, with points added where its edges bend. The points of an edge depend on its two ends only,
+ * so the same edge gives the same points whatever else was read. `units` is the width of the face in the extent grid.
+ */
+export function project(hp: Healpix, face: number, part: LL[], closed: boolean, maxStepDeg: number, units: number): [number, number][] {
+  const fold = hp.foldLat(face), tol = BEND_TOL / units;
+  const at = (p: LL) => hp.toFaceXY(face, p[0], p[1]);
+  const out: [number, number][] = [];
+  // adds what is needed between a and b (not the ends)
+  const bend = (a: LL, A: [number, number], b: LL, B: [number, number], depth: number): void => {
+    const dLon = normLon(b[0] - a[0]), dLat = b[1] - a[1];
+    const over = fold !== null && (a[1] - fold) * (b[1] - fold) < 0;
+    if (!over && (dLon * dLon + dLat * dLat) * BEND <= tol) return;
+    // the limit is only met where the frame of the face ends (180 degrees from its centre), far outside the face
+    if (depth > 12) return;
+    const mid = (t: number): LL => [a[0] + dLon * t, a[1] + dLat * t];
+    const split = (m: LL, M: [number, number]) => { bend(a, A, m, M, depth + 1); out.push(M); bend(m, M, b, B, depth + 1); };
+    if (over) {
+      const m: LL = [a[0] + (dLon * (fold - a[1])) / dLat, fold], M = at(m);
+      if (distToSegment(M, A, B) > tol) return split(m, M);
+    }
+    // three points: an edge over the equator is S-shaped and meets its chord in the middle
+    const m = mid(0.5), M = at(m);
+    if (distToSegment(M, A, B) > tol || distToSegment(at(mid(0.25)), A, B) > tol || distToSegment(at(mid(0.75)), A, B) > tol) split(m, M);
+  };
+  const pts = densify(part, closed, maxStepDeg);
+  const XY = pts.map(at);
+  for (let i = 0; i < pts.length; i++) {
+    out.push(XY[i]!);
+    const j = i + 1 < pts.length ? i + 1 : closed ? 0 : -1;
+    if (j >= 0) bend(pts[i]!, XY[i]!, pts[j]!, XY[j]!, 0);
+  }
   return out;
 }
 
@@ -84,8 +133,7 @@ function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, st
   const paths: { X: number; Y: number }[][] = [];
   for (const ring of g.coords) {
     if (ring.length < 3) continue;
-    paths.push(densify(ring, true, step).map(([lon, lat]) => {
-      const [x, y] = hp.toFaceXY(face, lon, lat);
+    paths.push(project(hp, face, ring, true, step, scale).map(([x, y]) => {
       const X = Math.round(x * scale), Y = Math.round(y * scale);
       if (X < minX) minX = X; if (X > maxX) maxX = X; if (Y < minY) minY = Y; if (Y > maxY) maxY = Y;
       return { X, Y };
@@ -205,7 +253,7 @@ export function assignWhole(hp: Healpix, g: LLGeom, order: number, extent: numbe
     const ix = Math.min(n - 1, Math.floor(c.x * n)), iy = Math.min(n - 1, Math.floor(c.y * n));
     const parts: [number, number][][] = [];
     for (const [i, ring] of rings.entries()) {
-      const q = quantize(densify(ring, true, step).map(([lon, lat]) => hp.toFaceXY(c.face, lon, lat)), ix, iy, n, extent);
+      const q = quantize(project(hp, c.face, ring, true, step, n * extent), ix, iy, n, extent);
       if (q.length > 1 && q[0]![0] === q[q.length - 1]![0] && q[0]![1] === q[q.length - 1]![1]) q.pop();
       if (q.length < 3 || signed2(q) === 0) { if (i === 0) break; continue; }
       parts.push((signed2(q) > 0) === (i === 0) ? q : q.reverse());
@@ -235,7 +283,7 @@ export function assignToCells(hp: Healpix, g: LLGeom, order: number, extent: num
     for (const part of g.coords) {
       if (part.length < 2) continue;
       const face = hp.lonLatToXYF(part[0]![0], part[0]![1]).face;
-      const xy = densify(part, false, step).map(([lon, lat]) => hp.toFaceXY(face, lon, lat));
+      const xy = project(hp, face, part, false, step, n * extent);
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const [x, y] of xy) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
       if (minX < 0 || minY < 0 || maxX >= 1 || maxY >= 1) st.faceCrossing++;

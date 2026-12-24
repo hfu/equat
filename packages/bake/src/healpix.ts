@@ -39,6 +39,7 @@ export class Healpix {
   private readonly e2: number;
   private readonly e: number;
   private readonly qp: number;
+  private readonly foldN: number;
 
   constructor(public readonly lat: LatitudeType = "authalic", public readonly ellipsoid: Ellipsoid = "WGS84") {
     if (lat !== "authalic" && lat !== "geodetic") throw new Error(`unknown lat "${lat}": use authalic or geodetic`);
@@ -46,6 +47,7 @@ export class Healpix {
     this.e2 = E2[ellipsoid];
     this.e = Math.sqrt(this.e2);
     this.qp = this.q(Math.PI / 2);
+    this.foldN = this.latOf(2 / 3);
   }
 
   private q(phi: number): number {
@@ -76,6 +78,11 @@ export class Healpix {
       if (Math.abs(step) < 1e-15) break;
     }
     return phi / D2R;
+  }
+
+  /** Geodetic latitude where the formula of a face changes (|z| = 2/3) and a line gets a corner; null for the equatorial faces. */
+  foldLat(face: number): number | null {
+    return face < 4 ? this.foldN : face < 8 ? null : -this.foldN;
   }
 
   /**

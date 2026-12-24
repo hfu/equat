@@ -96,3 +96,45 @@ describe("edges bend with the grid", () => {
     expect(project(hp, 1, ring, true, 90 / 2 ** 14 / 4, 2 ** 14 * 4096)).toHaveLength(ring.reduce((n, a, i) => { const b = ring[(i + 1) % 4]!; return n + Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (90 / 2 ** 14 / 4)); }, 0));
   });
 });
+
+describe("cells next to each other are cut at the same points", () => {
+  const E = 4096, order = 10, n = 2 ** order;
+  let seed = 7;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const [cx, cy] = [600, 450];
+  const ll = (x: number, y: number): LL => hp.xyfToLonLat(1, (cx + x) / n, (cy + y) / n) as [number, number];
+  // points on the cell edges, as "axis/line/place" in the grid of the whole face; `ends` are where a cut starts or stops
+  const look = (pieces: ReturnType<typeof assignToCells>, closed: boolean, own: Set<string>) => {
+    const at = new Map<string, Set<string>>(), ends: [string, string][] = [];
+    for (const p of pieces) {
+      const { ix, iy } = hp.cellOf(order, p.npix), cell = `${ix}/${iy}`;
+      const put = (key: string) => { if (!at.has(key)) at.set(key, new Set()); at.get(key)!.add(cell); };
+      for (const r of p.parts) r.forEach((v, i) => {
+        for (const k of [0, 1] as const) {
+          if (v[k] !== 0 && v[k] !== E) continue;
+          const g = [ix * E + v[0], iy * E + v[1]] as const, key = `${k}/${g[k]}/${g[1 - k]}`;
+          put(key);
+          const a = r[closed ? (i + r.length - 1) % r.length : i - 1], b = r[closed ? (i + 1) % r.length : i + 1];
+          const other = k ? `${ix}/${iy + (v[1] ? 1 : -1)}` : `${ix + (v[0] ? 1 : -1)}/${iy}`;
+          // not cuts: a corner of the cell (a sliver without area may lie there), and an end of the line itself
+          if (v[1 - k] === 0 || v[1 - k] === E || own.has(g.join("/"))) continue;
+          if (closed ? (a![k] === v[k]) !== (b![k] === v[k]) : !a || !b) ends.push([key, other]);
+        }
+      });
+    }
+    return { all: ends.length, missing: ends.filter(([key, other]) => !at.get(key)!.has(other)).length };
+  };
+  for (const type of ["polygon", "line"] as const) it(`${type}s`, () => {
+    let all = 0, missing = 0;
+    for (let i = 0; i < 400; i++) {
+      // around the middle of 3 x 3 cells, with points some cells away, so that rings are also cut near each cell (D18)
+      const k = 3 + Math.floor(rnd() * 6), ring: LL[] = [];
+      for (let j = 0; j < k; j++) { const t = (2 * Math.PI * (j + 0.2 + 0.6 * rnd())) / k, d = 0.3 + 2.5 * rnd(); ring.push(ll(0.5 + d * Math.cos(t), 0.5 + d * Math.sin(t))); }
+      const own = new Set(type === "line" ? [ring[0]!, ring[k - 1]!].map((q) => hp.toFaceXY(1, ...q).map((c) => Math.round(c * n * E)).join("/")) : []);
+      const r = look(assignToCells(hp, { type, coords: [ring] }, order, E, { faceCrossing: 0 }), type === "polygon", own);
+      all += r.all; missing += r.missing;
+    }
+    expect(all).toBeGreaterThan(5000);
+    expect(missing).toBe(0);
+  });
+});

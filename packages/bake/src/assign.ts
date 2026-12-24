@@ -7,7 +7,7 @@
  */
 import ClipperLib from "clipper-lib";
 import type { Healpix } from "./healpix.js";
-import { clipRingToBox, type Pt } from "./geom.js";
+import { atX, atY, clipRingToBox, type Pt } from "./geom.js";
 
 export type LL = [number, number];
 export interface LLGeom { type: "polygon" | "line" | "point"; coords: LL[][] }
@@ -123,6 +123,40 @@ const signed2 = (r: [number, number][]): number => {
   return a;
 };
 
+/**
+ * Where the edges of the rings meet the cell edges, by axis and grid line. Clipper rounds its own cut points, and what it is
+ * given differs from cell to cell (see `near`), so two neighbours can end one unit apart. Both then take the point from here.
+ */
+class CellEdgePoints {
+  private lines = new Map<string, number[]>();
+  private sorted = new Set<string>();
+  constructor(paths: { X: number; Y: number }[][], extent: number) {
+    for (const path of paths) for (let i = 0; i < path.length; i++) {
+      const p = path[i]!, q = path[(i + 1) % path.length]!, a: Pt = [p.X, p.Y], b: Pt = [q.X, q.Y];
+      for (const [k, at] of [[0, atX], [1, atY]] as const) {
+        const lo = Math.min(a[k], b[k]), hi = Math.max(a[k], b[k]);
+        if (a[k] % extent === 0) this.add(k, a[k], a[1 - k]!);
+        for (let g = (Math.floor(lo / extent) + 1) * extent; g < hi; g += extent) this.add(k, g, at(a, b, g)[1 - k]!);
+      }
+    }
+  }
+  private add(k: number, g: number, v: number): void {
+    const key = `${k}/${g}`, l = this.lines.get(key);
+    if (l) l.push(v); else this.lines.set(key, [v]);
+  }
+  /** The nearest such point on the line, if it is at most one unit away; else `v`. */
+  snap(k: number, g: number, v: number): number {
+    const key = `${k}/${g}`, l = this.lines.get(key);
+    if (!l) return v;
+    if (!this.sorted.has(key)) { l.sort((a, b) => a - b); this.sorted.add(key); }
+    let lo = 0, hi = l.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (l[m]! < v) lo = m + 1; else hi = m; }
+    if (l[lo] === v) return v;
+    if (l[lo - 1] === v - 1) return v - 1;
+    return l[lo] === v + 1 ? v + 1 : v;
+  }
+}
+
 function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, step: number, st: AssignStats): CellPiece[] {
   const n = 2 ** order;
   const first = g.coords.find((r) => r.length >= 3);
@@ -157,6 +191,7 @@ function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, st
     return { path, x0, y0, x1, y1 };
   });
   const margin = extent / 4;
+  let edgePoints: CellEdgePoints | undefined;
   const near = (x0: number, y0: number, x1: number, y1: number) => {
     const out: { X: number; Y: number }[][] = [];
     for (const b of boxed) {
@@ -197,8 +232,17 @@ function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, st
       rings = [];
       for (const { outer, holes } of ClipperLib.JS.PolyTreeToExPolygons(tree) as { outer: { X: number; Y: number }[]; holes: { X: number; Y: number }[][] }[]) {
         for (const [i, path] of [outer, ...holes].entries()) {
-          rings.push(path.map(({ X, Y }) => [X - x0, Y - y0] as [number, number]));
-          const r = rings[rings.length - 1]!;
+          edgePoints ??= new CellEdgePoints(paths, extent);
+          const r: [number, number][] = [];
+          for (let { X, Y } of path) {
+            const onX = (X - x0) % extent === 0, onY = (Y - y0) % extent === 0;
+            if (onX && !onY) Y = edgePoints.snap(0, X, Y); else if (onY && !onX) X = edgePoints.snap(1, Y, X);
+            const l = r[r.length - 1];
+            if (!l || l[0] !== X - x0 || l[1] !== Y - y0) r.push([X - x0, Y - y0]);
+          }
+          if (r.length > 1 && r[0]![0] === r[r.length - 1]![0] && r[0]![1] === r[r.length - 1]![1]) r.pop();
+          if (r.length < 3) { if (i === 0) break; continue; }
+          rings.push(r);
           // outer rings positive, holes negative, as the first ring of each group says
           if ((signed2(r) > 0) !== (i === 0)) r.reverse();
         }

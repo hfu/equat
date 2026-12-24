@@ -249,7 +249,7 @@ What a round trip (pack, then unpack) keeps:
 | Tile type and tile compression | yes |
 | Keys of `index.json` | yes, except `faces`, `tiles`, `bytes` (counted again from the new files), a wrong `minOrder` or `maxOrder` (corrected) and `parts` (gone) |
 | `healpix` section of the face archives | the meaning must be kept: `extent` and `tileY` for vector tiles; `width`, `col`, `row`, `kind`, `encoding` and other keys for raster and elevation tiles |
-| Other metadata of the face archives | `name`, `type`, `description`, `version`, `attribution`, `vector_layers`: those of the first archive, for all faces |
+| Other metadata of the face archives | `name`, `type`, `description`, `version`, `attribution`: those of the first archive, for all faces. `vector_layers`: those of all archives, merged |
 | Files beside `index.json` | no |
 | Directory layout, and the bytes of whole files | no |
 

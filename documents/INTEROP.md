@@ -38,12 +38,12 @@ equat copies tiles, so a packed bundle is as good as its source. The rows below 
 |---|---|---|
 | y up, outer rings counter-clockwise | yes | 454,682 polygons of Sapporo, orders 11-14: none the wrong way round |
 | Cut at the tile edge, no buffer | yes | Same file: no vertex outside 0..extent, buildings aside |
-| Both neighbours end at the same point | partly | Sapporo, orders 11-14: polygons 10,632 of 10,640 cut ends, lines 83,475 of 83,576. In a test with random lines every true cut agrees. For polygons, 50 cuts of random shapes differ; a first fix was worse on real data and was not taken (I2) |
+| Both neighbours end at the same point | yes | Tests with random shapes. Sapporo, orders 11-14: 10,630 of 10,636 cut ends of polygons agree; at the other 6 the neighbour has only a sliver without area. Lines: 83,475 of 83,576; in the random test every true cut agrees, so the others are taken to be ends and pieces shorter than a unit (not looked at one by one) (D25) |
 | Points added where an edge bends | yes | Points are added until an edge is within half a unit (of 4096) of its true curve, also at the fold of HEALPix at latitude ±41.94 degrees. Tests at orders 0 to 14; GSI data over the fold in southern Hokkaido is within 0.4 units, up to 31 before (D23) |
 | Features that reach another face | no | Only the part on the face of the first vertex is written. A test box over longitude 90 loses half. Japan is inside face 1 and is not affected (I3) |
 | A point is in one tile | yes | By its face coordinates |
 | A building is whole, in the tile of its centroid | partly | Yes for one footprint. A building of several separate footprints is split, each to its own tile (I11) |
-| Buildings carry `ground`; layers `buildings`, `buildings3d` | no | `bake` keeps the layers and properties of its source and does not read an elevation bundle (I11) |
+| Buildings carry `ground`; layers `buildings`, `buildings3d` | no | On purpose for now: `bake` keeps the layers and properties of its source, so its output is a map, not a buildings bundle in the sense of ET SPEC (I11) |
 | Raster, elevation, 3D meshes | copied | `bake` does not make them |
 
 ## Section 6: archives

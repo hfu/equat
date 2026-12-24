@@ -7,6 +7,7 @@
  */
 import ClipperLib from "clipper-lib";
 import type { Healpix } from "./healpix.js";
+import { clipRingToBox, type Pt } from "./geom.js";
 
 export type LL = [number, number];
 export interface LLGeom { type: "polygon" | "line" | "point"; coords: LL[][] }
@@ -100,6 +101,24 @@ function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, st
   const results: CellPiece[] = [];
   const { Clipper, ClipType, PolyFillType, PolyTree, PolyType } = ClipperLib;
   const inOneCell = ix1 - ix0 <= 1 && iy1 - iy0 <= 1;
+  // Clipper rounds with every vertex it is given: a ring far away would change thin slivers inside the cell. So it
+  // is only given what is near the cell, and the same cell comes out however much of the feature was read.
+  const boxed = paths.map((path) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const { X, Y } of path) { if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+    return { path, x0, y0, x1, y1 };
+  });
+  const margin = extent / 4;
+  const near = (x0: number, y0: number, x1: number, y1: number) => {
+    const out: { X: number; Y: number }[][] = [];
+    for (const b of boxed) {
+      if (b.x1 < x0 || b.x0 > x1 || b.y1 < y0 || b.y0 > y1) continue;
+      if (b.x0 >= x0 && b.x1 <= x1 && b.y0 >= y0 && b.y1 <= y1) { out.push(b.path); continue; }
+      const cut = clipRingToBox(b.path.map(({ X, Y }): Pt => [X, Y]), x0, y0, x1, y1);
+      if (cut) out.push(cut.map(([X, Y]) => ({ X, Y })));
+    }
+    return out;
+  };
   for (let ix = ix0; ix < ix1; ix++) for (let iy = iy0; iy < iy1; iy++) {
     const x0 = ix * extent, y0 = iy * extent;
     let rings: [number, number][][];
@@ -122,7 +141,8 @@ function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, st
     } else {
       const rect = [{ X: x0, Y: y0 }, { X: x0 + extent, Y: y0 }, { X: x0 + extent, Y: y0 + extent }, { X: x0, Y: y0 + extent }];
       const c = new Clipper(Clipper.ioStrictlySimple);
-      if (!c.AddPaths(paths, PolyType.ptSubject, true)) continue;
+      const subject = near(x0 - margin, y0 - margin, x0 + extent + margin, y0 + extent + margin);
+      if (!subject.length || !c.AddPaths(subject, PolyType.ptSubject, true)) continue;
       c.AddPath(rect, PolyType.ptClip, true);
       const tree = new PolyTree();
       c.Execute(ClipType.ctIntersection, tree, PolyFillType.pftEvenOdd, PolyFillType.pftNonZero);

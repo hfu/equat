@@ -28,7 +28,6 @@ It is not a separate standard, and everything here may change.
 
 - `@equat/bake`: `equat bake` makes a `.equat` file of MLT tiles from Web Mercator vector tiles (a PMTiles file or a `{z}/{x}/{y}` URL; MVT or MLT),
   at Order = Z - 2. Features cut at source tile edges are stitched first. Buildings are not cut again: each goes whole to the tile of its centroid (ET SPEC section 5). `equat bake-verify` checks the result (see D11).
-  Known gap: features over a face edge lose a part (I3 in INTEROP.md).
 
 - `docs/sapporo.html`: a baked `.equat` (Sapporo station area, about 2 MB, read from Source Cooperative) drawn on one map.
 

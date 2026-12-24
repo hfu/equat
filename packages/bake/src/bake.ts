@@ -434,12 +434,11 @@ export async function bake(o: BakeOptions): Promise<any> {
       }
       for (const l of layerOrder) if (!stats.layersUnion.includes(l)) stats.layersUnion.push(l);
       stats.layersUnion.sort();
-      if (merged.faceCrossingFeatures) log(`  warning: ${merged.faceCrossingFeatures} features cross a face edge; only the part on the face of their first vertex is written`);
       log(`  baked ${jobTiles} tiles (${(jobBytes / 1e6).toFixed(2)} MB raw), empty cells ${stats.jobs[order].emptyCells}, max ${rawArr[rawArr.length - 1] ?? 0} B`);
     }
     await dataFh.close();
     stats.rescaledExtent = [...rescaled].sort();
-    stats.limits.push("A feature that crosses a face edge keeps only the part on the face of its first vertex (counted in faceCrossingFeatures).");
+    stats.limits.push("A feature that crosses a face edge is cut once for each face (counted in faceCrossingFeatures). The cuts on both sides of the edge are rounded on their own.");
     stats.limits.push("A stitch group that fails keeps its pieces as they are (stitch.failedGroups).");
     if (!tileCount) throw new Error("no tiles were baked");
 

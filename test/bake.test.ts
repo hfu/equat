@@ -1,3 +1,4 @@
+import { decodeSourceTile } from "../packages/bake/src/decode.js";
 import { describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -260,5 +261,44 @@ describe("buildings are stored whole (ET SPEC 5)", () => {
     const tile = encodeCell([{ name: "BldA", extent, features: [{ type: "polygon", parts: got[0]!.parts, props: {} }] }]);
     const xs = decodeTile(tile)[0]!.getFeatures()[0]!.geometry.coordinates.flat().map((p) => p.x);
     expect(Math.min(...xs)).toBeLessThan(0);
+  });
+});
+
+describe("a bake over the edge of a face", () => {
+  it("writes a feature on both faces, whatever the chunks", async () => {
+    // one polygon of 1600 units over 90 degrees east (faces 0 and 1), which is the edge of two source tiles
+    const z = 10, order = 8, E = 4096, n = 2 ** z, x1 = n / 2 + n / 4, y0 = Math.floor(((1 - Math.asinh(Math.tan((50 * Math.PI) / 180)) / Math.PI) / 2) * n);
+    const src = {
+      format: "mlt" as const, describe: "synthetic",
+      async get(zz: number, x: number, y: number) {
+        if (zz !== z || y !== y0 || (x !== x1 && x !== x1 - 1)) return null;
+        const a = x === x1 ? 0 : E - 800, b = x === x1 ? 800 : E;
+        return encodeTile([{ name: "WA", extent: E, features: [{ geometry: { type: "Polygon", coordinates: [[[a, 1000], [b, 1000], [b, 2600], [a, 2600]]] }, properties: { k: 1 } }] }]);
+      },
+      async close() {}
+    };
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "equat-face-test-"));
+    try {
+      const common = { source: "synthetic", sourceOverride: src, bboxes: [[89.8, 49.5, 90.2, 50.5]] as [number, number, number, number][], orders: [order], tmpDir: dir };
+      const read = async (name: string, extra: object) => {
+        const stats = await bake({ ...common, ...extra, output: path.join(dir, name) });
+        const a = await open(path.join(dir, name)), area = [0, 0], tiles: string[] = [];
+        try {
+          for await (const t of a.tiles()) {
+            const b = (await a.getTileById(t.tileId, { decompress: true }))!;
+            tiles.push(`${t.tileId} ${Buffer.from(b).toString("base64")}`);
+            for (const l of decodeSourceTile(b, "mlt")) for (const f of l.features) for (const r of f.parts) area[t.face]! += r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+          }
+        } finally { await a.close(); }
+        return { stats, area, tiles };
+      };
+      const whole = await read("whole.equat", {});
+      expect(whole.stats.jobs[order].faceCrossingFeatures).toBe(1);
+      expect(whole.area[0]).toBeGreaterThan(1e6);
+      expect(Math.abs(whole.area[0]! / whole.area[1]! - 1)).toBeLessThan(0.002);
+      const split = await read("split.equat", { splitOrder: 6 });
+      expect(split.stats.jobs[order].chunks).toBeGreaterThan(1);
+      expect(split.tiles).toEqual(whole.tiles);
+    } finally { await fs.rm(dir, { recursive: true, force: true }); }
   });
 });

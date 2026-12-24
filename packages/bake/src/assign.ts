@@ -3,15 +3,20 @@
  *
  * The feature is cut in face coordinates (where cell edges are straight lines), after its edges are
  * densified in lon/lat: no segment is longer than about 1/4 of a cell, and none is further than half a unit of the
- * extent grid from the curve that the edge is in face coordinates. The face is the face of the first vertex. Cells outside that face are not made: that part of a feature is dropped (known limit).
+ * extent grid from the curve that the edge is in face coordinates. A feature that reaches over a face edge is cut
+ * once for every face it may touch.
+ *
+ * Longitudes are read as they are, on a flat map: an edge from -180 to 180 goes round the world, and a feature over the
+ * antimeridian has longitudes beyond 180.
  */
 import ClipperLib from "clipper-lib";
-import type { Healpix } from "./healpix.js";
+import { FACE_LON, type Healpix } from "./healpix.js";
 import { atX, atY, clipRingToBox, type Pt } from "./geom.js";
 
 export type LL = [number, number];
 export interface LLGeom { type: "polygon" | "line" | "point"; coords: LL[][] }
 export interface CellPiece { npix: number; type: "polygon" | "line" | "point"; parts: [number, number][][] }
+/** faceCrossing: features that reach over the edge of a face */
 export interface AssignStats { faceCrossing: number }
 
 const normLon = (lon: number) => (((lon + 180) % 360) + 360) % 360 - 180;
@@ -23,7 +28,7 @@ export function densify(part: LL[], closed: boolean, maxStepDeg: number): LL[] {
   for (let i = 0; i < lim; i++) {
     const a = part[i]!, b = part[(i + 1) % n]!;
     out.push(a);
-    const dLon = normLon(b[0] - a[0]), dLat = b[1] - a[1];
+    const dLon = b[0] - a[0], dLat = b[1] - a[1];
     const steps = Math.ceil(Math.hypot(dLon, dLat) / maxStepDeg);
     for (let k = 1; k < steps; k++) out.push([a[0] + (dLon * k) / steps, a[1] + (dLat * k) / steps]);
   }
@@ -39,6 +44,28 @@ const BEND_TOL = 0.4;
  */
 const BEND = 8e-5;
 
+/** A face and the longitude of its centre on the flat map (FACE_LON plus full turns). */
+export interface Frame { face: number; lon0: number }
+
+export function frameAt(hp: Healpix, [lon, lat]: LL, face = hp.lonLatToXYF(lon, lat).face): Frame {
+  return { face, lon0: FACE_LON[face]! + 360 * Math.round((lon - FACE_LON[face]!) / 360) };
+}
+
+/** The frames that the box of a feature touches, without `first`. A face is 90 degrees wide. */
+function otherFrames(hp: Healpix, coords: LL[][], first: Frame): Frame[] {
+  let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
+  for (const part of coords) for (const [lon, lat] of part) { w = Math.min(w, lon); e = Math.max(e, lon); s = Math.min(s, lat); n = Math.max(n, lat); }
+  const z0 = hp.zOf(s), z1 = hp.zOf(n), out: Frame[] = [];
+  for (let face = 0; face < 12; face++) {
+    if (face < 4 ? z1 < 0 : face < 8 ? z1 < -2 / 3 || z0 > 2 / 3 : z0 > 0) continue;
+    for (let k = Math.ceil((w - 45 - FACE_LON[face]!) / 360); FACE_LON[face]! + 360 * k <= e + 45; k++) {
+      const lon0 = FACE_LON[face]! + 360 * k;
+      if (face !== first.face || lon0 !== first.lon0) out.push({ face, lon0 });
+    }
+  }
+  return out;
+}
+
 function distToSegment(p: [number, number], a: [number, number], b: [number, number]): number {
   const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
@@ -49,17 +76,16 @@ function distToSegment(p: [number, number], a: [number, number], b: [number, num
  * Face coordinates of a part, with points added where its edges bend. The points of an edge depend on its two ends only,
  * so the same edge gives the same points whatever else was read. `units` is the width of the face in the extent grid.
  */
-export function project(hp: Healpix, face: number, part: LL[], closed: boolean, maxStepDeg: number, units: number): [number, number][] {
+export function project(hp: Healpix, { face, lon0 }: Frame, part: LL[], closed: boolean, maxStepDeg: number, units: number): [number, number][] {
   const fold = hp.foldLat(face), tol = BEND_TOL / units;
-  const at = (p: LL) => hp.toFaceXY(face, p[0], p[1]);
+  const at = (p: LL) => hp.frameXY(face, p[0] - lon0, p[1]);
   const out: [number, number][] = [];
   // adds what is needed between a and b (not the ends)
   const bend = (a: LL, A: [number, number], b: LL, B: [number, number], depth: number): void => {
-    const dLon = normLon(b[0] - a[0]), dLat = b[1] - a[1];
+    const dLon = b[0] - a[0], dLat = b[1] - a[1];
     const over = fold !== null && (a[1] - fold) * (b[1] - fold) < 0;
     if (!over && (dLon * dLon + dLat * dLat) * BEND <= tol) return;
-    // the limit is only met where the frame of the face ends (180 degrees from its centre), far outside the face
-    if (depth > 12) return;
+    if (depth > 12) return; // never met: 22.5 degrees need 5 halvings
     const mid = (t: number): LL => [a[0] + dLon * t, a[1] + dLat * t];
     const split = (m: LL, M: [number, number]) => { bend(a, A, m, M, depth + 1); out.push(M); bend(m, M, b, B, depth + 1); };
     if (over) {
@@ -158,16 +184,31 @@ class CellEdgePoints {
 }
 
 function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, step: number, st: AssignStats): CellPiece[] {
-  const n = 2 ** order;
-  const first = g.coords.find((r) => r.length >= 3);
-  if (!first) return [];
-  const face = hp.lonLatToXYF(first[0]![0], first[0]![1]).face;
+  const start = g.coords.find((r) => r.length >= 3);
+  if (!start) return [];
+  const first = frameAt(hp, start[0]!);
+  const { pieces, over } = polygonOnFace(hp, g, first, order, extent, step);
+  if (!over) return pieces;
+  st.faceCrossing++;
+  // a polygon may touch one face in two places of the flat map (a turn apart)
+  return joinPieces([pieces, ...otherFrames(hp, g.coords, first).map((f) => polygonOnFace(hp, g, f, order, extent, step).pieces)].flat());
+}
+
+function joinPieces(pieces: CellPiece[]): CellPiece[] {
+  const by = new Map<number, CellPiece>();
+  for (const p of pieces) { const q = by.get(p.npix); if (q) q.parts.push(...p.parts); else by.set(p.npix, p); }
+  return [...by.values()];
+}
+
+/** The part of a polygon on one face. `over`: it goes on outside the face. */
+function polygonOnFace(hp: Healpix, g: LLGeom, frame: Frame, order: number, extent: number, step: number): { pieces: CellPiece[]; over: boolean } {
+  const n = 2 ** order, face = frame.face;
   const scale = n * extent;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   const paths: { X: number; Y: number }[][] = [];
   for (const ring of g.coords) {
     if (ring.length < 3) continue;
-    paths.push(project(hp, face, ring, true, step, scale).map(([x, y]) => {
+    paths.push(project(hp, frame, ring, true, step, scale).map(([x, y]) => {
       const X = Math.round(x * scale), Y = Math.round(y * scale);
       if (X < minX) minX = X; if (X > maxX) maxX = X; if (Y < minY) minY = Y; if (Y > maxY) maxY = Y;
       return { X, Y };
@@ -177,7 +218,7 @@ function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, st
   const areas = g.coords.filter((r) => r.length >= 3).map((r) => ringMoments(r).a);
   const outerSign = Math.sign(areas.reduce((m, a) => (Math.abs(a) > Math.abs(m) ? a : m), 0));
   const outer = areas.map((a) => Math.sign(a) === outerSign);
-  if (minX < 0 || minY < 0 || maxX > scale || maxY > scale) st.faceCrossing++;
+  const over = minX < 0 || minY < 0 || maxX > scale || maxY > scale;
   const ix0 = Math.max(0, Math.floor(minX / extent)), iy0 = Math.max(0, Math.floor(minY / extent));
   const ix1 = Math.min(n, Math.ceil(maxX / extent)), iy1 = Math.min(n, Math.ceil(maxY / extent));
   const results: CellPiece[] = [];
@@ -251,7 +292,7 @@ function assignPolygon(hp: Healpix, g: LLGeom, order: number, extent: number, st
     const kept = rings.filter((r) => r.length >= 3 && signed2(r) !== 0);
     if (kept.length) results.push({ npix: hp.nestOf(order, face, ix, iy), type: "polygon", parts: kept });
   }
-  return results;
+  return { pieces: results, over };
 }
 
 /** Area and area-weighted centroid of one ring, relative to its first vertex (keeps precision at small sizes). */
@@ -260,7 +301,7 @@ function ringMoments(r: LL[]): { a: number; x: number; y: number } {
   let a = 0, x = 0, y = 0;
   for (let i = 0; i < r.length; i++) {
     const p = r[i]!, q = r[(i + 1) % r.length]!;
-    const px = normLon(p[0] - ox), py = p[1] - oy, qx = normLon(q[0] - ox), qy = q[1] - oy;
+    const px = p[0] - ox, py = p[1] - oy, qx = q[0] - ox, qy = q[1] - oy;
     const c = px * qy - qx * py;
     a += c; x += (px + qx) * c; y += (py + qy) * c;
   }
@@ -290,14 +331,15 @@ export function assignWhole(hp: Healpix, g: LLGeom, order: number, extent: numbe
     for (const r of rings) {
       const m = ringMoments(r), [rx, ry] = r[0]!;
       // move the ring's moments to the common origin
-      a += m.a; x += m.x + 3 * m.a * normLon(rx - ox); y += m.y + 3 * m.a * (ry - oy);
+      a += m.a; x += m.x + 3 * m.a * (rx - ox); y += m.y + 3 * m.a * (ry - oy);
     }
     if (!a) continue;
-    const c = hp.lonLatToXYF(normLon(ox + x / (3 * a)), oy + y / (3 * a));
+    const centre: LL = [ox + x / (3 * a), oy + y / (3 * a)];
+    const c = hp.lonLatToXYF(normLon(centre[0]), centre[1]), frame = frameAt(hp, centre, c.face);
     const ix = Math.min(n - 1, Math.floor(c.x * n)), iy = Math.min(n - 1, Math.floor(c.y * n));
     const parts: [number, number][][] = [];
     for (const [i, ring] of rings.entries()) {
-      const q = quantize(project(hp, c.face, ring, true, step, n * extent), ix, iy, n, extent);
+      const q = quantize(project(hp, frame, ring, true, step, n * extent), ix, iy, n, extent);
       if (q.length > 1 && q[0]![0] === q[q.length - 1]![0] && q[0]![1] === q[q.length - 1]![1]) q.pop();
       if (q.length < 3 || signed2(q) === 0) { if (i === 0) break; continue; }
       parts.push((signed2(q) > 0) === (i === 0) ? q : q.reverse());
@@ -326,18 +368,24 @@ export function assignToCells(hp: Healpix, g: LLGeom, order: number, extent: num
   } else {
     for (const part of g.coords) {
       if (part.length < 2) continue;
-      const face = hp.lonLatToXYF(part[0]![0], part[0]![1]).face;
-      const xy = project(hp, face, part, false, step, n * extent);
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      for (const [x, y] of xy) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
-      if (minX < 0 || minY < 0 || maxX >= 1 || maxY >= 1) st.faceCrossing++;
-      const ix0 = Math.max(0, Math.floor(minX * n)), ix1 = Math.min(n - 1, Math.floor(maxX * n));
-      const iy0 = Math.max(0, Math.floor(minY * n)), iy1 = Math.min(n - 1, Math.floor(maxY * n));
-      for (let ix = ix0; ix <= ix1; ix++) for (let iy = iy0; iy <= iy1; iy++) {
-        for (const piece of clipLineF(xy, ix / n, iy / n, (ix + 1) / n, (iy + 1) / n)) {
-          const q = quantize(piece, ix, iy, n, extent);
-          if (q.length >= 2) add(hp.nestOf(order, face, ix, iy), q);
+      const first = frameAt(hp, part[0]!);
+      const onFace = (frame: Frame): boolean => {
+        const xy = project(hp, frame, part, false, step, n * extent);
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const [x, y] of xy) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+        const ix0 = Math.max(0, Math.floor(minX * n)), ix1 = Math.min(n - 1, Math.floor(maxX * n));
+        const iy0 = Math.max(0, Math.floor(minY * n)), iy1 = Math.min(n - 1, Math.floor(maxY * n));
+        for (let ix = ix0; ix <= ix1; ix++) for (let iy = iy0; iy <= iy1; iy++) {
+          for (const piece of clipLineF(xy, ix / n, iy / n, (ix + 1) / n, (iy + 1) / n)) {
+            const q = quantize(piece, ix, iy, n, extent);
+            if (q.length >= 2) add(hp.nestOf(order, frame.face, ix, iy), q);
+          }
         }
+        return minX < 0 || minY < 0 || maxX >= 1 || maxY >= 1;
+      };
+      if (onFace(first)) {
+        st.faceCrossing++;
+        for (const f of otherFrames(hp, [part], first)) onFace(f);
       }
     }
   }

@@ -33,6 +33,8 @@ It is not a separate standard, and everything here may change.
 
 Measurements are in `documents/notes/stage4-measurements.md`. A draft note for Kenji Yoshida is in `documents/notes/proposal-to-kenji.md` (not sent). `pack`, `unpack` and `verify` use temp files and an external sort, so memory use grows slowly with bundle size (see `documents/DECISIONS.md`, D10). Options: `--tmp-dir`, `--memory <MiB>`.
 
+- `equat check` tells whether a bundle, in the 12-file form or as a `.equat` file, follows the EqualTiles specification.
+
 ## Which bundles
 
 `pack`, `unpack` and `verify` copy tiles as they are, so any EqualTiles bundle can be packed: vector, elevation, images, and

@@ -1,5 +1,6 @@
 import { bake } from "./bake.js";
 import { verifyBake } from "./verify.js";
+import { checkBundle } from "./check.js";
 import type { BBox } from "./healpix.js";
 
 export const BAKE_USAGE = `  equat bake <source> -o <file.equat> --bbox w,s,e,n[;w,s,e,n] --orders 11-14
@@ -10,9 +11,11 @@ export const BAKE_USAGE = `  equat bake <source> -o <file.equat> --bbox w,s,e,n[
              <source> is a PMTiles file or URL, or a template such as https://host/{z}/{x}/{y}
              SOURCE_DATE_EPOCH fixes the time written in the file, for a repeatable output
   equat bake-verify <file.equat> [--bbox ...] [--stats <stats.json>] [--require-all]
+  equat check <bundle-dir|file.equat|url> [--max-tiles 2000] [--whole-layers buildings,...]
+             Checks a bundle in either form against the rules of the EqualTiles SPEC
 `;
 
-const VALUE = ["o", "bbox", "orders", "z-offset", "max-z", "split-order", "chunk-tiles", "chunk-bytes", "source-format", "lat", "ellipsoid", "extent", "concurrency", "cache", "stats", "error-layer", "whole-layers", "attribution", "tmp-dir", "memory", "name"];
+const VALUE = ["o", "bbox", "orders", "z-offset", "max-z", "split-order", "chunk-tiles", "chunk-bytes", "source-format", "lat", "ellipsoid", "extent", "concurrency", "cache", "stats", "error-layer", "whole-layers", "attribution", "tmp-dir", "memory", "name", "max-tiles"];
 
 function parse(argv: string[]) {
   const pos: string[] = [], opt: Record<string, string | true> = {};
@@ -49,6 +52,11 @@ export async function bakeMain(cmd: string, args: string[]): Promise<number> {
     return 0;
   }
   if (!pos[0]) { console.error(BAKE_USAGE); return 2; }
+  if (cmd === "check") {
+    const r = await checkBundle(pos[0], { maxTiles: str("max-tiles") ? Number(str("max-tiles")) : undefined, wholeLayers: str("whole-layers")?.split(",").filter(Boolean) });
+    for (const l of r.lines) console.log(l);
+    return r.ok ? 0 : 1;
+  }
   const r = await verifyBake(pos[0], { bboxes: str("bbox") ? boxes(str("bbox")!) : undefined, statsPath: str("stats"), allowEmpty: opt["require-all"] ? false : undefined });
   for (const l of r.lines) console.log(l);
   return r.ok ? 0 : 1;

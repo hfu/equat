@@ -11,6 +11,9 @@ Checked on 2026-12-25 with equat `5e23c9f`, and updated with each fix since. Num
 - **partly**: works for some bundles, or not checked fully
 - **no**: not done
 
+To check a bundle, in either form: `equat check <bundle-dir|file.equat|url>`. It looks at the catalog, the `healpix` sections and
+the geometry of vector tiles. `node scripts/check-healpy.mjs` compares the numbers with healpy.
+
 ## In short
 
 - **Tiles are safe.** `pack` and `unpack` never change a tile. The numbering agrees with healpy.

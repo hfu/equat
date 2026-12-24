@@ -319,3 +319,33 @@ describe("a bake that fails", () => {
     } finally { await fs.rm(dir, { recursive: true, force: true }); }
   });
 });
+
+describe("vertex error of a layer that is cut", () => {
+  it("does not count the corners of the cells inside a polygon, and is judged by the size of the grid", async () => {
+    // a layer of points, and a polygon over several cells; the layer to measure is not named
+    const z = 12, order = 12, E = 4096, n = 2 ** z, x0 = Math.floor(((141.35 + 180) / 360) * n), y0 = Math.floor(((1 - Math.asinh(Math.tan((43.06 * Math.PI) / 180)) / Math.PI) / 2) * n);
+    // the same polygon 20 times over, because one polygon in 20 is measured
+    const src = {
+      format: "mlt" as const, describe: "synthetic",
+      async get(zz: number, x: number, y: number) {
+        if (zz !== z || y !== y0 || x !== x0) return null;
+        return encodeTile([
+          { name: "Anno", extent: E, features: [{ geometry: { type: "Point", coordinates: [50, 2000] }, properties: { k: 1 } }] },
+          { name: "WA", extent: E, features: Array.from({ length: 20 }, (_, k) => ({ geometry: { type: "Polygon" as const, coordinates: [[[200 + k, 200], [3900, 300 + k], [3800, 3900], [300, 3800]] as [number, number][]] }, properties: { k } })) }
+        ]);
+      },
+      async close() {}
+    };
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "equat-verr-test-"));
+    try {
+      const lon = (x: number) => ((x0 + x) / n) * 360 - 180, lat = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y0 + y)) / n))) * 180) / Math.PI;
+      const statsPath = path.join(dir, "s.json"), output = path.join(dir, "v.equat");
+      const stats = await bake({ source: "synthetic", sourceOverride: src, output, bboxes: [[lon(0), lat(1), lon(1), lat(0)]], orders: [order], zOffset: 0, tmpDir: dir, statsPath });
+      expect(stats.errorLayer).toBe("WA");
+      expect(stats.jobs[order].bakedTiles).toBeGreaterThan(20);
+      expect(stats.vertexErrorM.samples).toBeGreaterThan(20);
+      expect(stats.vertexErrorM.max).toBeLessThan(0.6); // a unit of order 12 is about 0.39 m
+      expect((await verifyBake(output, { statsPath })).lines.join("\n")).toMatch(/PASS stats-vertex-error/);
+    } finally { await fs.rm(dir, { recursive: true, force: true }); }
+  });
+});

@@ -350,7 +350,7 @@ export async function bake(o: BakeOptions): Promise<any> {
 
       // 4. cells
       if (finest && !errLayer) {
-        errLayer = byLayer.has("BldA") ? "BldA" : [...byLayer].map(([l, it]) => [l, it.filter((k) => k.kind === "polygon").length] as const).sort((a, b) => b[1] - a[1])[0]?.[0];
+        errLayer = byLayer.has("BldA") ? "BldA" : [...byLayer].map(([l, it]) => [l, it.filter((k) => k.kind === "polygon").length] as const).filter(([, c]) => c).sort((a, b) => b[1] - a[1])[0]?.[0];
       }
       const perCell = new Map<number, Map<string, OutFeature[]>>();
       const ast = { faceCrossing: 0 };
@@ -367,6 +367,8 @@ export async function bake(o: BakeOptions): Promise<any> {
           let arr = m.get(f.layer); if (!arr) m.set(f.layer, (arr = []));
           arr.push({ type: p.type, parts: p.parts, props: f.props, id: f.id });
           if (sample) for (const part of p.parts) for (const [qx, qy] of part) {
+            // cutting a polygon puts the corners of the cell into it: they are not on its outline, so they have no error
+            if (!whole && (qx === 0 || qx === extent) && (qy === 0 || qy === extent)) continue;
             const ll = hp.tilePointLonLat(order, p.npix, qx, qy, extent);
             const d = distToGeomM([ll[0]!, ll[1]!], f.geom);
             verr.push(d);

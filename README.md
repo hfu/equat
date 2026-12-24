@@ -22,7 +22,7 @@ It is not a separate standard, and everything here may change.
 - `pack` and `verify` also read bundles with `parts` (a large face split into `face{f}-{P}-{ix}-{iy}.pmtiles`,
   ET SPEC sections 6 and 7). `unpack` writes one file per face, without `parts`.
 
-- `@equat/maplibre`: a thin bridge to [maplibre-gl-equaltiles](https://github.com/yuiseki/maplibre-gl-equaltiles) (MIT)
+- `@equat/maplibre`: a thin bridge to [maplibre-gl-equaltiles](https://github.com/dwg7/maplibre-gl-equaltiles) (Unlicense)
 - `docs/`: a demo that shows the `.equat` file and the 12-file form side by side (Mercator and globe).
   Build it with `npm run docs`, serve it with `node scripts/serve.mjs docs` (the server must support HTTP Range).
 

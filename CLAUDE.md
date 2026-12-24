@@ -52,3 +52,5 @@ npm install && npm run build && npm test
 - [x] authalic 対応(2026-12-20): ビルド時にプラグインの写しへパッチ(D14)。サイトの見た目は dorayaki に合わせる。`.equat` は Source Cooperative から読む。`docs/data/` の写しとフォールバックは 2026-12-20 に削除した(hfu 指示)。
 - [x] EqualTiles SPEC `e20f792` への追従(2026-12-20): プラグインを `f78f77f` に更新(自前パッチは削除)、`lat` / `ellipsoid` の不正値はエラー、建物は切らずに重心のタイルへ(D15)。
 - [x] yotei のフィードバック(2026-12-23): Chromium の HTTP 読み出し、pack の bounds、SPEC の文言(D16)。まとめ読みと worker 対応は後で。
+- [x] 全国 bake の準備、`parts` への対応(2026-12-24): D17〜D21。
+- [ ] EqualTiles SPEC `5a8ebc6` との相互運用(2026-12-25〜): 照合は `documents/INTEROP.md`、計画は `documents/notes/interop-plan-2026-12-25.md`(D22)。文書は済み、実装は未着手。

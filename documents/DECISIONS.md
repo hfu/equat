@@ -309,3 +309,12 @@ EqualTiles SPEC `5a8ebc6`(kenjiyoshidahome2026-bit/equaltiles PR #9)で、大き
 - 65536 以下で値が混ざる場合は、これまでどおりエラー。
   GSI の z4–7 の 16384 は変えない。extent がすべて 65536 以下のソースの出力は変わらない。
 - 確認: 失敗していた条件で bake と `bake-verify` が通る。周辺の order 4–7 は分割を変えても同じファイル。全国は未実行。異常が 1 枚だけという走査は mix のもので、equat では確かめていない。
+
+## D22 EqualTiles SPEC との照合表を持つ(2026-12-25、hfu 指示)
+
+EqualTiles SPEC `5a8ebc6` と条文ごとに照合し、`documents/INTEROP.md` に「できている・一部・できていない」と根拠を書いた。直す計画は `documents/notes/interop-plan-2026-12-25.md`。
+- `documents/SPEC.md` の参照を `e20f792` から `5a8ebc6` に上げた。足したのは、EqualTiles SPEC から決まることだけ: `kind`、6 つの楕円体、天体を混ぜないこと、`extent` はベクタ専用、
+  カタログのキーは `parts`(と、そのときの `faces`)以外すべて写すこと、往復で保つもの。ヘッダと TileID は変えていない。
+- **SPEC.md がコードより先に進んでいる。** 正本は仕様なので、差は INTEROP.md に書いて残す。新しいキー(`equaltiles.healpix` など)は、実装の PR で SPEC.md に書く。
+- 照合で見つけた主なずれ: 北緯 41.94 度(HEALPix の折れ目)をまたぐ長い辺が、北海道南部の実データで最大 31 単位ずれる(I1)。標高と画像の束を `unpack` すると `extent` が付き、`healpix` 節の一部が消える(I4・I5)。
+- 公開カタログ 12 個、healpy の参照値 1,884 個、札幌の出力で確かめた。範囲と限界は INTEROP.md と計画書に書いた。

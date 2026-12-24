@@ -10,9 +10,10 @@ PMTiles v3 file structure. It is made to give input to the EqualTiles specificat
 It is not a separate standard, and everything here may change.
 
 - Spec draft: [documents/SPEC.md](documents/SPEC.md)
+- How it fits the EqualTiles specification, rule by rule, and what is missing: [documents/INTEROP.md](documents/INTEROP.md)
 - Decisions and reasons: [documents/DECISIONS.md](documents/DECISIONS.md)
 
-## What works now (stage 1)
+## What works now
 
 - `@equat/core`: header, TileID conversion, directory encoding
 - `@equat/writer`: the `equat` command: `pack`, `unpack`, `verify`, `show`
@@ -27,10 +28,18 @@ It is not a separate standard, and everything here may change.
 
 - `@equat/bake`: `equat bake` makes a `.equat` file of MLT tiles from Web Mercator vector tiles (a PMTiles file or a `{z}/{x}/{y}` URL; MVT or MLT),
   at Order = Z - 2. Features cut at source tile edges are stitched first. Buildings are not cut again: each goes whole to the tile of its centroid (ET SPEC section 5). `equat bake-verify` checks the result (see D11).
+  Known gaps: long edges over latitude 41.94 degrees and in low orders, and features over a face edge (I1 and I3 in INTEROP.md).
 
 - `docs/sapporo.html`: a baked `.equat` (Sapporo station area, about 2 MB, read from Source Cooperative) drawn on one map.
 
 Measurements are in `documents/notes/stage4-measurements.md`. A draft note for Kenji Yoshida is in `documents/notes/proposal-to-kenji.md` (not sent). `pack`, `unpack` and `verify` use temp files and an external sort, so memory use grows slowly with bundle size (see `documents/DECISIONS.md`, D10). Options: `--tmp-dir`, `--memory <MiB>`.
+
+## Which bundles
+
+`pack`, `unpack` and `verify` copy tiles as they are, so any EqualTiles bundle can be packed: vector, elevation, images, and
+those of the Moon and the planets. Before you draw a tile, look at `kind`, `lat` and `ellipsoid` in `getIndex()`: skip a
+`kind` you do not know, and do not put files of two bodies or two latitude types on one map. The reader does not check `kind` for
+you yet. After `unpack`, the catalog of an elevation or image bundle has an `extent` that should not be there (I4 in INTEROP.md).
 
 ## Use
 

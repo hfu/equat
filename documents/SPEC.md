@@ -7,8 +7,11 @@ This text is released under CC0-1.0.
 
 equat packs the tiles of one EqualTiles bundle into **one file** (extension `.equat`).
 The file layout follows PMTiles v3 (Protomaps). Tile coordinates and tile contents follow the
-EqualTiles specification (called "ET SPEC" below; section numbers refer to its 0.1 draft, as of commit `e20f792`, 2026-12-20).
-This document does not change what is inside a tile.
+EqualTiles specification (called "ET SPEC" below; section numbers refer to its 0.1 draft, as of commit `5a8ebc6`, 2026-12-24).
+This document does not change what is inside a tile. Where the two disagree, ET SPEC is right.
+
+[INTEROP.md](INTEROP.md) lists every rule of ET SPEC, where it is met here, and what the code of this repository
+does not do yet.
 
 Words "must", "should" and "may" have their usual meaning.
 
@@ -23,7 +26,8 @@ A file has five parts, in this order, as in PMTiles v3 section 2:
 5. tile data
 
 The header and the root directory must fit in the first 16,384 bytes. So the compressed root directory
-is at most 16,240 bytes. A reader can open a file with one range request for the first 16,384 bytes.
+is at most 16,240 bytes. A reader can open most files with one range request for the first 16,384 bytes. A large
+catalog needs a second request for the metadata (that of `equaltiles-dem` is about 57 KB compressed).
 
 One file holds one bundle: all faces, all orders of that bundle.
 
@@ -50,7 +54,7 @@ One file holds one bundle: all faces, all orders of that bundle.
 | 0x60 | 1 | clustered | 1 or 0, as in PMTiles v3 |
 | 0x61 | 1 | internal compression | PMTiles v3 values: 0 unknown, 1 none, 2 gzip, 3 brotli, 4 zstd |
 | 0x62 | 1 | tile compression | same values |
-| 0x63 | 1 | tile type | PMTiles v3 values: 0 unknown, 1 MVT, 2 PNG, 3 JPEG, 4 WebP, 5 AVIF, 6 MLT |
+| 0x63 | 1 | tile type | PMTiles v3 values: 0 unknown, 1 MVT, 2 PNG, 3 JPEG, 4 WebP, 5 AVIF, 6 MLT. It does not say what the bundle is: see `kind` in section 5 |
 | 0x64 | 1 | MinOrder | lowest Norder with tiles |
 | 0x65 | 1 | MaxOrder | highest Norder with tiles |
 | 0x66 | 16 | bounds | min lon, min lat, max lon, max lat; int32, degrees × 10^7 |
@@ -127,43 +131,76 @@ stays on one face touches few leaf directories. (This version of the reference w
 
 ## 5. Metadata
 
-The metadata is a UTF-8 JSON object, compressed with the internal compression. Unknown keys must be ignored.
+The metadata is a UTF-8 JSON object, compressed with the internal compression. A reader ignores keys that it does not
+know; a program that copies a file keeps them.
 
-Required:
+It has two parts: the **catalog** (ET SPEC section 7, `index.json`) at the top level, and a few keys that equat adds.
 
-- `equaltiles`: `{ "spec": "0.1", "extent": 4096, "tileY": "up" }`. This is the `healpix` section
-  of ET SPEC section 6 without `face` (the face comes from the TileID).
-- The keys of ET SPEC section 7 (`index.json`): `made`, `source`, `attribution`, `layers`, `format`,
-  `minOrder`, `maxOrder`. `layers` is for vector bundles only: raster and elevation bundles have no layers and omit it.
-  Raster and elevation bundles also have `kind`, `encoding`, `width`.
-- `vector_layers` when the tile type is MVT or MLT (as in PMTiles v3 section 5).
+### Catalog keys
 
-Recommended:
+Every key of `index.json` is copied with its value unchanged, also keys that this document does not name (real
+catalogs have `levels`, `units`, `rootOrder`, `orderStep`, `absent` and others). There are two exceptions, because
+one `.equat` file is one archive:
 
-- `replaces`, `covers`, `zUnit` with the meaning they have in ET SPEC.
-- `faces`, `tiles`, `bytes` of `index.json`. These are reference values; the header is the truth.
-  A file made from a bundle with `parts` has no `faces`: in such a catalog they count the face archives only.
+- `parts` must not be in the metadata. It describes how a bundle is cut into files. A reader must not report a
+  `parts` key that it finds.
+- `faces` is left out when the source has `parts`: in such a catalog it counts the face archives only.
 
-- `coverage`: `{ "bboxes": [[w, s, e, n], ...], "emptyCellsWritten": false }`. Written by `bake`: the boxes (degrees) that were baked. Cells
-  inside them that have no tile are empty, not missing, unless the producer says otherwise.
+`faces`, `tiles`, `bytes`, `minOrder` and `maxOrder` are reference values; the header is the truth. If `faces` is
+missing, a reader makes the list from the face mask.
 
-Optional:
+A key may name another file beside `index.json` (`attributionFile` of `equaltiles-dem` does). That file is not in the
+`.equat` file. Its text must reach the user in another way when the licence asks for it.
 
-- The covered area as an IVOA MOC string (key to be decided; not specified in 0.1).
+What a reader must know before it uses a tile:
 
-`parts` of `index.json` (ET SPEC section 7) must not be in the metadata: it describes how a bundle is cut into files,
-and one `.equat` file is one archive. A reader must not report a `parts` key that it finds.
+| Key | If missing | Meaning |
+|---|---|---|
+| `kind` | vector tiles | What the tiles hold (below) |
+| `format` | `mvt` for vector tiles | The tile format |
+| `encoding`, `width` | | Elevation, images and other payloads |
+| `extent` | 4096 | **Vector tiles only** (MVT and MLT geometry). A raster, elevation or surfel bundle has no `extent`, and a writer must not add one |
+| `lat`, `ellipsoid` | `geodetic`, `WGS84` | The grid (below) |
+| `zUnit` | 0.01 | Metres per unit of z in 3D meshes |
+| `replaces`, `covers` | | How the bundle sits on top of another one |
 
-### Latitude type
+### Kind
 
-ET SPEC section 2 and 7 say which latitude the tiles use. equat copies the key names of the ET SPEC catalog:
+ET SPEC section 7 lists the values: missing (vector tiles), `raster-dem`, `raster`, `surfels`. A reader must skip a
+bundle whose `kind` it does not know. It must not guess from `format` or from the tile type of the header: a surfel
+bundle has the format `mlt` too, and the published `hpxd` elevation bundles have tile type 0 (unknown).
+
+`pack`, `unpack` and `verify` copy tiles without looking inside, so they work for every `kind`, known or not.
+
+### Latitude and ellipsoid
+
+These keys have the names and values of ET SPEC sections 2 and 7. They are not in the header.
 
 - `lat`: `"authalic"` or `"geodetic"`. If the key is missing, the file is read as **geodetic**.
-- `ellipsoid`: `"WGS84"` or `"GRS80"`. If missing, WGS84.
+- `ellipsoid`: `"WGS84"`, `"GRS80"`, `"MOON"`, `"MERCURY"`, `"VENUS"` or `"MARS"`. If missing, WGS84.
+  The Moon bundles published in December 2026 write `"Moon"`; a reader should compare the name without case.
 
-A reader that meets another value must warn and must not draw the tiles silently. The difference between
-the two latitudes is up to about 0.128 degrees (about 14 km). One map must not mix files of different latitude
-types. These keys are not in the header.
+A reader that meets another value must warn and must not draw the tiles.
+
+Two files may be drawn on one map only when both of these are true:
+
+- They are of the same body. WGS84 and GRS80 are both the Earth and may be mixed.
+- They use the same latitude type. The two types differ by up to about 0.128 degrees (about 14 km). On a sphere
+  (`MOON`, `MERCURY`, `VENUS`) they are the same, so there the type does not matter.
+
+`bounds` and `center` of the header are longitude and geodetic latitude in degrees, on that body.
+
+### Keys that equat adds
+
+- `equaltiles` (required): `{ "spec": "0.1", "extent": 4096, "tileY": "up" }`. This is what the `healpix` section of a face
+  archive (ET SPEC section 6) says for all faces; the face comes from the TileID. `extent` here is for vector tiles only.
+- `vector_layers`, when the tile type is MVT or MLT (as in PMTiles v3 section 5). Those of all archives are merged.
+- `name`, `type`, `description`, `version`, and `attribution` if the catalog has none: taken from the first archive that has them.
+  When `index.json` has the same key, the value of `index.json` is used.
+- `coverage` (written by `bake`): `{ "bboxes": [[w, s, e, n], ...], "emptyCellsWritten": false }`. The boxes (degrees) that
+  were baked. Cells inside them that have no tile are empty, not missing, unless the producer says otherwise.
+
+The covered area as an IVOA MOC string may be added in a later version.
 
 ## 6. Compression and tile type
 
@@ -171,7 +208,13 @@ types. These keys are not in the header.
 - Values are those of PMTiles v3 section 3 (see the header table). A reader may support only some of them
   and must report an unsupported one.
 - All tiles in one file have the same tile type and the same tile compression.
-- The bytes inside a tile follow ET SPEC section 5 unchanged. equat adds no coordinate rule.
+- The bytes inside a tile follow ET SPEC section 5 unchanged. equat adds no coordinate rule. In particular:
+  - Vector tiles: x and y are face coordinates, **y points up**, outer rings are counter-clockwise. MVT and MLT tools that
+    expect y down show such a tile upside down.
+  - Raster and elevation tiles: row 0 is the south side, columns follow `ix`.
+  - A building is whole in one tile, so its coordinates may be outside 0..extent. To draw a tile, also look at the
+    buildings of its neighbours.
+  - Everything else is cut at the tile edge without a buffer.
 
 ## 7. Extending the format
 
@@ -181,13 +224,24 @@ types. These keys are not in the header.
 
 ## 8. Conversion from and to the 12-file form
 
+In the 12-file form, a tile is `z = Norder, x = ix, y = iy` (ET SPEC section 6).
+
 - **pack**: `index.json`, `face{f}.pmtiles` and, when the catalog has `parts` (ET SPEC sections 6 and 7), every archive
   in `parts.files` become one `.equat` file. Tile bytes are copied as stored and are never recompressed. Identical
   tiles are stored once.
-- **unpack**: the reverse. Tile bytes are identical after a round trip. Directory layout and the bytes of
-  the whole files may differ.
+- **unpack**: the reverse. The result must be a bundle that a reader of ET SPEC can use without knowing equat.
 
-In the 12-file form, a tile is `z = Norder, x = ix, y = iy` (ET SPEC section 6).
+What a round trip (pack, then unpack) keeps:
+
+| | Kept? |
+|---|---|
+| Set of tiles, and the bytes of each tile | yes, exactly |
+| Tile type and tile compression | yes |
+| Keys of `index.json` | yes, except `faces`, `tiles`, `bytes` (counted again from the new files) and `parts` (gone) |
+| `healpix` section of the face archives | the meaning must be kept: `extent` and `tileY` for vector tiles; `width`, `col`, `row`, `kind`, `encoding` and other keys for raster and elevation tiles |
+| Other metadata of the face archives | `name`, `type`, `description`, `version`, `attribution`, `vector_layers`: one value for all faces |
+| Files beside `index.json` | no |
+| Directory layout, and the bytes of whole files | no |
 
 ### Parts
 
@@ -207,7 +261,10 @@ large faces; section 7 reads every order from `minOrder` up in parts). A writer 
 
 ## 9. Reading a tile
 
-1. Read the first 16,384 bytes; parse the header; decompress the root directory.
+ET SPEC says that a reader starts from `index.json`. The metadata takes its place:
+
+1. Read the first 16,384 bytes; parse the header; decompress the root directory; read the metadata.
+   Check `kind`, `lat` and `ellipsoid` (section 5). Skip the bundle if one of them is unknown.
 2. If bit `face` of the face mask is 0, or the Norder is outside MinOrder..MaxOrder, the tile does not exist.
 3. Compute the TileID, search the root directory (binary search with run lengths), follow leaf pointers.
 4. Read `length` bytes at `tile data offset + offset`; remove the tile compression if needed.

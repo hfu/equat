@@ -7,6 +7,7 @@ import { tileIdToFaceIxIy } from "@equat/core";
 import { open } from "@equat/reader";
 import { ExternalSorter } from "./extsort.js";
 import { PmtilesFile } from "./pmtilesFace.js";
+import { checkTile, listBundle } from "./bundle.js";
 import { ManifestRow, parseManifestLine, rowKey, rowToLine, sha256 } from "./util.js";
 
 /** Hash of every addressed tile (stored bytes), in TileID order, one at a time. */
@@ -26,16 +27,16 @@ export async function* equatRows(input: string): AsyncGenerator<ManifestRow> {
   }
 }
 
-/** Hash of every tile of a 12-file bundle directory (face by face, in the files' own order). */
+/** Hash of every tile of a 12-file bundle directory, parts included (archive by archive, in the files' own order). */
 export async function* dirRows(dir: string): AsyncGenerator<ManifestRow> {
-  for (let f = 0; f < 12; f++) {
-    const p = path.join(dir, `face${f}.pmtiles`);
-    if (!(await fs.stat(p).then(() => true, () => false))) continue;
-    const file = await PmtilesFile.open(p);
+  const bundle = await listBundle(dir);
+  for (const a of bundle.archives) {
+    const file = await PmtilesFile.open(a.path);
     try {
       for await (const t of file.tiles()) {
+        checkTile(bundle, a, t);
         const b = await file.tileBytes(t);
-        yield { face: f, order: t.z, ix: t.x, iy: t.y, sha256: sha256(b), bytes: b.length };
+        yield { face: a.face, order: t.z, ix: t.x, iy: t.y, sha256: sha256(b), bytes: b.length };
       }
     } finally {
       await file.close();

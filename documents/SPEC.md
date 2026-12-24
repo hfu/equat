@@ -142,6 +142,7 @@ Recommended:
 
 - `replaces`, `covers`, `zUnit` with the meaning they have in ET SPEC.
 - `faces`, `tiles`, `bytes` of `index.json`. These are reference values; the header is the truth.
+  A file made from a bundle with `parts` has no `faces`: in such a catalog they count the face archives only.
 
 - `coverage`: `{ "bboxes": [[w, s, e, n], ...], "emptyCellsWritten": false }`. Written by `bake`: the boxes (degrees) that were baked. Cells
   inside them that have no tile are empty, not missing, unless the producer says otherwise.
@@ -149,6 +150,9 @@ Recommended:
 Optional:
 
 - The covered area as an IVOA MOC string (key to be decided; not specified in 0.1).
+
+`parts` of `index.json` (ET SPEC section 7) must not be in the metadata: it describes how a bundle is cut into files,
+and one `.equat` file is one archive. A reader must not report a `parts` key that it finds.
 
 ### Latitude type
 
@@ -177,12 +181,29 @@ types. These keys are not in the header.
 
 ## 8. Conversion from and to the 12-file form
 
-- **pack**: `index.json` and `face{f}.pmtiles` become one `.equat` file. Tile bytes are copied as stored and are
-  never recompressed. Identical tiles are stored once.
+- **pack**: `index.json`, `face{f}.pmtiles` and, when the catalog has `parts` (ET SPEC sections 6 and 7), every archive
+  in `parts.files` become one `.equat` file. Tile bytes are copied as stored and are never recompressed. Identical
+  tiles are stored once.
 - **unpack**: the reverse. Tile bytes are identical after a round trip. Directory layout and the bytes of
   the whole files may differ.
 
 In the 12-file form, a tile is `z = Norder, x = ix, y = iy` (ET SPEC section 6).
+
+### Parts
+
+A large face may be split in the 12-file form. The catalog is the authority, and no tile may be lost without an error.
+A writer must stop with an error when:
+
+- a listed part is missing, or is not named `face{f}-{P}-{ix}-{iy}.pmtiles` after its entry;
+- a part holds a tile of an order below `minOrder`, or a tile outside its tile (`ix`, `iy` of order `P`);
+- the face archive of a face that has parts holds a tile of order `minOrder` or higher;
+- a tile address appears twice;
+- the number of tiles differs from `tiles` of a part, or from `tiles` at the top of the catalog.
+
+ET SPEC does not say clearly what a face without parts may hold in a bundle that has `parts` (section 6 moves only
+large faces; section 7 reads every order from `minOrder` up in parts). A writer keeps those tiles and warns.
+
+`unpack` writes one archive per face, without `parts`.
 
 ## 9. Reading a tile
 

@@ -18,6 +18,8 @@ It is not a separate standard, and everything here may change.
 - `@equat/writer`: the `equat` command: `pack`, `unpack`, `verify`, `show`
 - `@equat/reader`: `open(url | path | File)`, `getTile(face, order, ix, iy)`, `getIndex()`
 - Tests with a small real bundle (face 10 of `equaltiles-osm-mlt`, 8,991 tiles)
+- `pack` and `verify` also read bundles with `parts` (a large face split into `face{f}-{P}-{ix}-{iy}.pmtiles`,
+  ET SPEC sections 6 and 7). `unpack` writes one file per face, without `parts`.
 
 - `@equat/maplibre`: a thin bridge to [maplibre-gl-equaltiles](https://github.com/yuiseki/maplibre-gl-equaltiles) (MIT)
 - `docs/`: a demo that shows the `.equat` file and the 12-file form side by side (Mercator and globe).

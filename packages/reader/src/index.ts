@@ -26,7 +26,7 @@ export interface EqualTilesIndex {
 const KNOWN_LAT = new Set(["geodetic", "authalic"]);
 const KNOWN_ELLIPSOID = new Set(["WGS84", "GRS80"]);
 /** Keys of the metadata that are not part of EqualTiles' index.json. */
-const NOT_INDEX = new Set(["equaltiles", "vector_layers", "name", "type", "description", "version"]);
+const NOT_INDEX = new Set(["equaltiles", "vector_layers", "name", "type", "description", "version", "parts"]);
 
 export interface GetTileOptions {
   /** Return the tile after removing the tile compression. Default false: the stored bytes. */

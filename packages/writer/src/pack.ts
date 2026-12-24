@@ -2,13 +2,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { Compression, TileType } from "pmtiles";
 import { HEADER_LENGTH, ROOT_AREA, faceIxIyToTileId, tileIdToFaceIxIy, writeHeader, MAX_ORDER } from "@equat/core";
-import { PmtilesFile } from "./pmtilesFace.js";
+import { ArchivePool, checkTile, listBundle } from "./bundle.js";
 import { ExternalSorter, BufWriter, getU64 } from "./extsort.js";
 import { TILE_REC, assemble, packTiles, tileRecord } from "./tilepack.js";
 import { compressSync, decompressSync } from "./util.js";
 
 export interface PackOptions {
-  /** directory with index.json and face{f}.pmtiles */
+  /** directory with index.json, face{f}.pmtiles and the parts that index.json lists */
   inputDir: string;
   output: string;
   /** compression of directories and metadata inside the .equat file. Default gzip. */
@@ -27,6 +27,8 @@ export interface PackOptions {
   leafSize?: number;
   /** entries kept in memory before leaf directories are streamed (test hook) */
   inMemoryEntries?: number;
+  /** input archives kept open at once. Default 64 */
+  maxOpenFiles?: number;
   log?: (s: string) => void;
 }
 
@@ -58,36 +60,31 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
   const log = opts.log ?? (() => {});
   const ic = opts.internalCompression ?? Compression.Gzip;
   const memory = Math.max(1 << 20, Math.floor((opts.memory ?? 64 << 20) / 2));
-  const index = JSON.parse(await fs.readFile(path.join(opts.inputDir, "index.json"), "utf8"));
-  const listed: number[] = (index.faces ?? []).map((f: any) => f.face);
-  const files = new Map<number, PmtilesFile>();
+  const bundle = await listBundle(opts.inputDir, { requireIndex: true });
+  const { index, archives } = bundle;
+  for (const w of bundle.warnings) log(w);
+  if (!archives.length) throw new Error(`no face{f}.pmtiles in ${opts.inputDir}`);
+  const files = new ArchivePool(archives.map((a) => a.path), opts.maxOpenFiles ?? 64);
   const tmp = await fs.mkdtemp(path.join(opts.tmpDir ?? path.dirname(path.resolve(opts.output)), ".equat-tmp-"));
   try {
-    for (let f = 0; f < 12; f++) {
-      const p = path.join(opts.inputDir, `face${f}.pmtiles`);
-      const present = await fs.stat(p).then(() => true, () => false);
-      if (present) files.set(f, await PmtilesFile.open(p));
-      else if (listed.includes(f)) throw new Error(`index.json lists face ${f} but ${p} does not exist`);
-    }
-    if (!files.size) throw new Error(`no face{f}.pmtiles in ${opts.inputDir}`);
-
     const faceBounds: (Bbox | undefined)[] = [];
 
-    // 1. send every tile of every face into an external sort by TileID
+    // 1. send every tile of every archive into an external sort by TileID
     const sorter = new ExternalSorter({ dir: tmp, recSize: TILE_REC, keySize: 8, memory });
     let tileType = -1, tileCompression = -1;
     let vectorLayers: Map<string, any> | undefined;
     const baseMeta: Record<string, any> = {};
-    for (const [face, file] of files) {
+    for (const [src, a] of archives.entries()) {
+      const file = await files.get(src);
       const h = file.header;
       if (tileType >= 0 && (tileType !== h.tileType || tileCompression !== h.tileCompression)) {
-        throw new Error(`face ${face}: tile type/compression differs from the other faces`);
+        throw new Error(`${a.name}: tile type/compression differs from the other archives`);
       }
       tileType = h.tileType;
       tileCompression = h.tileCompression;
       faceBounds.push(validBbox([h.minLon, h.minLat, h.maxLon, h.maxLat]));
       const meta = await file.metadata();
-      if (meta.healpix?.face !== undefined && meta.healpix.face !== face) throw new Error(`face${face}.pmtiles says it is face ${meta.healpix.face}`);
+      if (meta.healpix?.face !== undefined && meta.healpix.face !== a.face) throw new Error(`${a.name} says it is face ${meta.healpix.face}`);
       if (!Object.keys(baseMeta).length) for (const k of FACE_META_KEEP) if (meta[k] !== undefined) baseMeta[k] = meta[k];
       for (const vl of meta.vector_layers ?? []) {
         vectorLayers ??= new Map();
@@ -99,17 +96,22 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
           if (vl.maxzoom !== undefined) cur.maxzoom = Math.max(cur.maxzoom ?? vl.maxzoom, vl.maxzoom);
         }
       }
-      let n = 0;
+      let n = 0, fine = false;
       for await (const t of file.tiles()) {
-        if (t.z > MAX_ORDER) throw new Error(`face ${face}: Norder ${t.z} is beyond ${MAX_ORDER}`);
-        await sorter.add(tileRecord(faceIxIyToTileId(face, t.z, t.x, t.y), face, t.offset, t.length));
+        if (t.z > MAX_ORDER) throw new Error(`${a.name}: Norder ${t.z} is beyond ${MAX_ORDER}`);
+        checkTile(bundle, a, t);
+        if (!a.part && bundle.parts && t.z >= bundle.parts.minOrder) fine = true;
+        await sorter.add(tileRecord(faceIxIyToTileId(a.face, t.z, t.x, t.y), src, t.offset, t.length));
         n++;
       }
-      log(`face ${face}: ${n} tiles`);
+      if (a.part?.tiles !== undefined && n !== a.part.tiles) throw new Error(`${a.name} has ${n} tiles, index.json says ${a.part.tiles}`);
+      // ET SPEC is not clear about a face without parts in a bundle that has them: keep its tiles and say so
+      if (fine) log(`warning: ${a.name} has tiles of order ${bundle.parts!.minOrder} or higher and face ${a.face} has no parts: kept`);
+      log(`${a.part ? a.name : `face ${a.face}`}: ${n} tiles`);
     }
     const fmt = String(index.format ?? "").toLowerCase();
     if (fmt && FORMAT_TYPE[fmt] !== undefined && FORMAT_TYPE[fmt] !== tileType) {
-      log(`warning: index.json says format "${fmt}" but the faces have tile type ${tileType}`);
+      log(`warning: index.json says format "${fmt}" but the archives have tile type ${tileType}`);
     }
 
     // 2. write the sorted list to a file; learn the face mask and the order range
@@ -121,13 +123,16 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
       if (id === lastId) throw new Error(`duplicate tile ${id}`);
       if (count === 0) firstId = id;
       lastId = id;
-      faceMask |= 1 << r.readUInt32BE(8);
+      faceMask |= 1 << archives[r.readUInt32BE(8)]!.face;
       await ow.write(r);
       count++;
     }
     await ow.flush();
     await ow.fh.close();
     if (!count) throw new Error("no tiles");
+    if (bundle.parts && typeof index.tiles === "number" && index.tiles !== count) {
+      throw new Error(`index.json says ${index.tiles} tiles, the archives have ${count}`);
+    }
     const minOrder = tileIdToFaceIxIy(firstId).order, maxOrder = tileIdToFaceIxIy(lastId).order;
 
     let bbox = opts.bbox ?? validBbox(index.bounds);
@@ -137,16 +142,20 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
     }
     if (!bbox) log("warning: no usable bounds in index.json or the face headers; writing the whole world (use --bbox)");
 
+    const meta: Record<string, any> = { ...baseMeta, ...index, ...(vectorLayers ? { vector_layers: [...vectorLayers.values()] } : {}) };
+    // in a catalog with parts, `faces` counts the face archives only: the reader lists the faces from the header
+    if (bundle.parts) delete meta.faces;
+
     const res = await writeEquat({
       orderFile, count, dir: tmp, memory, faceMask, tileType, tileCompression, minOrder, maxOrder,
-      read: (src, off, len) => files.get(src)!.read(files.get(src)!.header.tileDataOffset + off, len),
-      meta: { ...baseMeta, ...index, ...(vectorLayers ? { vector_layers: [...vectorLayers.values()] } : {}) },
+      read: async (src, off, len) => (await files.get(src)).tileBytes({ offset: off, length: len }),
+      meta,
       output: opts.output, internalCompression: ic, bbox, dedupe: opts.dedupe,
       maxRootBytes: opts.maxRootBytes, leafSize: opts.leafSize, inMemoryEntries: opts.inMemoryEntries, log
     });
     return res;
   } finally {
-    for (const f of files.values()) await f.close();
+    await files.close();
     await fs.rm(tmp, { recursive: true, force: true });
   }
 }
@@ -164,7 +173,7 @@ export interface WriteEquatParams {
   minOrder: number;
   maxOrder: number;
   read: (src: number, offset: number, length: number) => Promise<Uint8Array>;
-  /** becomes the metadata JSON; `equaltiles` is added, `healpix` removed */
+  /** becomes the metadata JSON; `equaltiles` is added, `healpix` and `parts` removed */
   meta: Record<string, any>;
   output: string;
   internalCompression?: number;
@@ -197,6 +206,7 @@ export async function writeEquat(o: WriteEquatParams): Promise<PackResult> {
     // 4. metadata, header, output
     const meta: Record<string, any> = { ...index, equaltiles: { spec: "0.1", extent: index.extent ?? 4096, tileY: "up" } };
     delete meta.healpix;
+    delete meta.parts; // one file, one archive: how the source was cut into files is not its content
     meta.minOrder ??= minOrder;
     meta.maxOrder ??= maxOrder;
     const metaBytes = compressSync(new TextEncoder().encode(JSON.stringify(meta)), ic);

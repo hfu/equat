@@ -19,7 +19,7 @@ export interface UnpackOptions {
   log?: (s: string) => void;
 }
 
-const NOT_INDEX = new Set(["equaltiles", "vector_layers", "name", "type", "description", "version", "faces", "tiles", "bytes", "minzoom", "maxzoom", "compression"]);
+const NOT_INDEX = new Set(["equaltiles", "vector_layers", "name", "type", "description", "version", "faces", "tiles", "bytes", "minzoom", "maxzoom", "compression", "parts"]);
 
 /**
  * .equat -> index.json + face{f}.pmtiles. Tile bytes are copied as stored (never recompressed).

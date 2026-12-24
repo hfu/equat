@@ -9,7 +9,7 @@ Not a separate standard. Do not write it as one. Do not criticize other projects
 
 ## Rules that matter most
 - The spec is the source of truth: change `documents/SPEC.md` first, then the code. If it disagrees with the EqualTiles SPEC, the EqualTiles SPEC wins; write it in DECISIONS.
-- Work on a branch, open a PR. Merge only when hfu says so in chat. Commit author email: `18297+hfu@users.noreply.github.com` (never the form without the number).
+- Work on a branch and open a PR. Agents review and merge, their own PRs too (D19): read the diff again, run the tests, write on the PR what was and was not checked, and check `main` and the site after. PRs from other people need hfu. So do publishing, replacing or deleting data, force pushes and changes of settings or permissions. Commit author email: `18297+hfu@users.noreply.github.com` (never the form without the number).
 - Outside this repository (other repositories, social media, mail, npm, uploads of data): only what hfu named and confirmed. Never touch login or credentials.
   Drafts go to `documents/notes/`.
 - License: CC0-1.0 for code and documents; `fixtures/` data keeps its own license (`fixtures/ATTRIBUTION.md`). Do not copy text or code from EqualTiles (CC BY 4.0 / MIT),

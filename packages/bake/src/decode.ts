@@ -27,6 +27,23 @@ export function cleanProps(props: Record<string, unknown> | undefined): Record<s
 const KIND_MVT = ["", "point", "line", "polygon"] as const;
 const KIND_MLT = ["point", "line", "polygon", "point", "line", "polygon"] as const;
 
+/** A finer grid than this is not a normal tile grid. GSI's z8/224/113 alone says 2^24 where the rest of z8 says 4096. */
+export const MAX_SOURCE_EXTENT = 65536;
+
+/**
+ * Brings a layer with such an extent to 4096. It depends on the layer alone, not on which other tiles were read,
+ * so chunks do not matter. Points are rounded down, so that a point inside the tile stays inside it.
+ */
+export function usualExtent(l: SrcLayer): SrcLayer {
+  if (l.extent <= MAX_SOURCE_EXTENT) return l;
+  const k = 4096 / l.extent;
+  const features = l.features.map((f) => {
+    const round = f.kind === "point" ? Math.floor : Math.round;
+    return { ...f, parts: f.parts.map((p) => p.map(([x, y]) => [round(x * k), round(y * k)] as [number, number])) };
+  });
+  return { name: l.name, extent: 4096, features };
+}
+
 export function decodeSourceTile(bytes: Uint8Array, format: SourceFormat): SrcLayer[] {
   const layers: SrcLayer[] = [];
   if (format === "mvt") {

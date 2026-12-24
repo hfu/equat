@@ -49,7 +49,7 @@ node packages/writer/dist/cli.js bake 'https://stars.optgeo.org/bvmap-koicha/{z}
 node packages/writer/dist/cli.js bake-verify sapporo.equat --stats sapporo-stats.json
 ```
 
-A source zoom that the source does not have is an error, and so is an order for which it gives no tile.
+A source zoom that the source does not have is an error, and so is an order for which it gives no tile. A source layer with an extent over 65536 is scaled to 4096, with a warning (`rescaledExtent` in the stats).
 `bake-verify` fails when the orders or the tile count of the directory, header and metadata do not agree.
 With the same input, options, version and `SOURCE_DATE_EPOCH` (the `made` time, in seconds), `bake` writes the same file.
 Another split (`--split-order`, `--chunk-tiles`) may still change a few tiles: polygons with the same properties are joined where they meet at source tile edges.

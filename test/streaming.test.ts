@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -61,11 +62,17 @@ describe("streaming directories", () => {
     expect((await verify(b, { against: bundle })).ok).toBe(true);
   });
 
-  it("matches the committed fixture file in size and counts", async () => {
+  it("matches the committed fixture file in all but the metadata", async () => {
     const out = path.join(tmp, "again.equat");
     const r = await pack({ inputDir: bundle, output: out });
     expect(r).toMatchObject({ tiles: 8991, entries: 5809, contents: 5544 });
-    expect(fs.statSync(out).size).toBe(fs.statSync(path.join(fx, "osm-mlt-tahiti.equat")).size);
+    const split = (f: string) => {
+      const b = fs.readFileSync(f), u = (o: number) => Number(b.readBigUInt64LE(o)); // offsets and lengths: SPEC section 2
+      return { root: gunzipSync(b.subarray(u(8), u(8) + u(16))), rest: b.subarray(u(24) + u(32)) };
+    };
+    const a = split(out), b = split(path.join(fx, "osm-mlt-tahiti.equat"));
+    expect(a.root.equals(b.root)).toBe(true);
+    expect(a.rest.equals(b.rest)).toBe(true);
   });
 
   it("leaves no temp files behind, also after a failure", async () => {

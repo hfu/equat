@@ -139,12 +139,12 @@ It has two parts: the **catalog** (ET SPEC section 7, `index.json`) at the top l
 ### Catalog keys
 
 Every key of `index.json` is copied with its value unchanged, also keys that this document does not name (real
-catalogs have `levels`, `units`, `rootOrder`, `orderStep`, `absent` and others). There are two exceptions, because
-one `.equat` file is one archive:
+catalogs have `levels`, `units`, `rootOrder`, `orderStep`, `absent` and others). The exceptions:
 
 - `parts` must not be in the metadata. It describes how a bundle is cut into files. A reader must not report a
   `parts` key that it finds.
 - `faces` is left out when the source has `parts`: in such a catalog it counts the face archives only.
+- `minOrder` and `maxOrder` are written as the tiles have them. A writer warns when the catalog says something else.
 
 `faces`, `tiles`, `bytes`, `minOrder` and `maxOrder` are reference values; the header is the truth. If `faces` is
 missing, a reader makes the list from the face mask.
@@ -192,11 +192,17 @@ Two files may be drawn on one map only when both of these are true:
 
 ### Keys that equat adds
 
-- `equaltiles` (required): `{ "spec": "0.1", "extent": 4096, "tileY": "up" }`. This is what the `healpix` section of a face
-  archive (ET SPEC section 6) says for all faces; the face comes from the TileID. `extent` here is for vector tiles only.
+- `equaltiles` (required): `{ "spec": "0.1", "extent": 4096, "tileY": "up", "healpix": {...}, "archive": {...} }`.
+  - `extent`: for vector tiles only (missing in other bundles). `tileY`: always `"up"`, also for rows of raster tiles.
+  - `healpix` (optional): the `healpix` section that the source archives share (ET SPEC section 6), without `face`, which comes from
+    the TileID. `unpack` writes it back. A key that differs between the archives is left out, with a warning.
+  - `archive` (optional): `name`, `type`, `description`, `attribution` and `version` of the first source archive, for `unpack`.
 - `vector_layers`, when the tile type is MVT or MLT (as in PMTiles v3 section 5). Those of all archives are merged.
-- `name`, `type`, `description`, `version`, and `attribution` if the catalog has none: taken from the first archive that has them.
-  When `index.json` has the same key, the value of `index.json` is used.
+- `attribution`, if the catalog has none but an archive has.
+
+Files without `equaltiles.archive` were written before 2026-12-25 or by `bake`. In them `name`, `type`, `description` and `version` at the top level
+come from the archives, not from the catalog.
+
 - `coverage` (written by `bake`): `{ "bboxes": [[w, s, e, n], ...], "emptyCellsWritten": false }`. The boxes (degrees) that
   were baked. Cells inside them that have no tile are empty, not missing, unless the producer says otherwise.
 
@@ -232,6 +238,7 @@ In the 12-file form, a tile is `z = Norder, x = ix, y = iy` (ET SPEC section 6).
 - **pack**: `index.json`, `face{f}.pmtiles` and, when the catalog has `parts` (ET SPEC sections 6 and 7), every archive
   in `parts.files` become one `.equat` file. Tile bytes are copied as stored and are never recompressed. Identical
   tiles are stored once.
+  An archive that has no `healpix` section, or is on another grid, is an error. A catalog with `attributionFile` but no `attribution` is an error too.
 - **unpack**: the reverse. The result must be a bundle that a reader of ET SPEC can use without knowing equat.
 
 What a round trip (pack, then unpack) keeps:
@@ -240,9 +247,9 @@ What a round trip (pack, then unpack) keeps:
 |---|---|
 | Set of tiles, and the bytes of each tile | yes, exactly |
 | Tile type and tile compression | yes |
-| Keys of `index.json` | yes, except `faces`, `tiles`, `bytes` (counted again from the new files) and `parts` (gone) |
+| Keys of `index.json` | yes, except `faces`, `tiles`, `bytes` (counted again from the new files), a wrong `minOrder` or `maxOrder` (corrected) and `parts` (gone) |
 | `healpix` section of the face archives | the meaning must be kept: `extent` and `tileY` for vector tiles; `width`, `col`, `row`, `kind`, `encoding` and other keys for raster and elevation tiles |
-| Other metadata of the face archives | `name`, `type`, `description`, `version`, `attribution`, `vector_layers`: one value for all faces |
+| Other metadata of the face archives | `name`, `type`, `description`, `version`, `attribution`, `vector_layers`: those of the first archive, for all faces |
 | Files beside `index.json` | no |
 | Directory layout, and the bytes of whole files | no |
 

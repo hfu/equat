@@ -44,6 +44,27 @@ const FORMAT_TYPE: Record<string, number> = { mvt: TileType.Mvt, mlt: TileType.M
 /** Keys of a face archive's metadata that carry over into the .equat metadata (the rest is face specific). */
 const FACE_META_KEEP = ["name", "type", "description", "attribution", "version"];
 
+/** MVT or MLT geometry: the only bundles that have an `extent` (ET SPEC 7). Surfels are MLT too, but they have a `kind`. */
+export const isVector = (meta: Record<string, any>, tileType: number): boolean =>
+  meta.kind === undefined && (tileType === TileType.Mvt || tileType === TileType.Mlt);
+
+/** The `healpix` section that all archives share, without `face`. An archive on another grid is an error. */
+class SharedSection {
+  value: Record<string, any> | undefined;
+  readonly dropped = new Set<string>();
+  add(name: string, h: any): void {
+    if (!h || typeof h !== "object") throw new Error(`${name} has no healpix section in its metadata: it is not an EqualTiles archive`);
+    for (const [k, v] of [["scheme", "healpix-face"], ["z", "Norder"], ["x", "ix"], ["y", "iy"]] as const) {
+      if (h[k] !== v) throw new Error(`${name}: healpix.${k} is ${JSON.stringify(h[k])}, not "${v}"`);
+    }
+    const { face: _, ...rest } = h;
+    if (!this.value) { this.value = rest; return; }
+    for (const k of new Set([...Object.keys(this.value), ...Object.keys(rest)])) {
+      if (JSON.stringify(this.value[k]) !== JSON.stringify(rest[k])) { this.dropped.add(k); delete this.value[k]; }
+    }
+  }
+}
+
 type Bbox = [number, number, number, number];
 /** A bounds value that can be trusted: four numbers, in range, min below max (antimeridian boxes are not). */
 function validBbox(b: unknown): Bbox | undefined {
@@ -74,6 +95,7 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
     let tileType = -1, tileCompression = -1;
     let vectorLayers: Map<string, any> | undefined;
     const baseMeta: Record<string, any> = {};
+    const section = new SharedSection();
     for (const [src, a] of archives.entries()) {
       const file = await files.get(src);
       const h = file.header;
@@ -85,6 +107,7 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
       faceBounds.push(validBbox([h.minLon, h.minLat, h.maxLon, h.maxLat]));
       const meta = await file.metadata();
       if (meta.healpix?.face !== undefined && meta.healpix.face !== a.face) throw new Error(`${a.name} says it is face ${meta.healpix.face}`);
+      section.add(a.name, meta.healpix);
       if (!Object.keys(baseMeta).length) for (const k of FACE_META_KEEP) if (meta[k] !== undefined) baseMeta[k] = meta[k];
       for (const vl of meta.vector_layers ?? []) {
         vectorLayers ??= new Map();
@@ -142,14 +165,24 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
     }
     if (!bbox) log("warning: no usable bounds in index.json or the face headers; writing the whole world (use --bbox)");
 
-    const meta: Record<string, any> = { ...baseMeta, ...index, ...(vectorLayers ? { vector_layers: [...vectorLayers.values()] } : {}) };
+    for (const k of section.dropped) log(`warning: healpix.${k} differs between the archives and is not kept`);
+    for (const [k, v] of [["minOrder", minOrder], ["maxOrder", maxOrder]] as const) {
+      if (index[k] !== undefined && index[k] !== v) log(`warning: index.json says ${k} ${index[k]}, the archives have ${v}: writing ${v}`);
+    }
+    const attribution = index.attribution ?? baseMeta.attribution;
+    if (index.attributionFile !== undefined) {
+      if (!attribution) throw new Error(`index.json has attributionFile "${index.attributionFile}" but no attribution: the .equat file would not say whose data it is`);
+      log(`warning: "${index.attributionFile}" (attributionFile) is not in the .equat file: give it to the users in another way`);
+    }
+
+    const meta: Record<string, any> = { ...(attribution ? { attribution } : {}), ...index, minOrder, maxOrder, ...(vectorLayers ? { vector_layers: [...vectorLayers.values()] } : {}) };
     // in a catalog with parts, `faces` counts the face archives only: the reader lists the faces from the header
     if (bundle.parts) delete meta.faces;
 
     const res = await writeEquat({
       orderFile, count, dir: tmp, memory, faceMask, tileType, tileCompression, minOrder, maxOrder,
       read: async (src, off, len) => (await files.get(src)).tileBytes({ offset: off, length: len }),
-      meta,
+      meta, section: section.value, archive: baseMeta,
       output: opts.output, internalCompression: ic, bbox, dedupe: opts.dedupe,
       maxRootBytes: opts.maxRootBytes, leafSize: opts.leafSize, inMemoryEntries: opts.inMemoryEntries, log
     });
@@ -175,6 +208,10 @@ export interface WriteEquatParams {
   read: (src: number, offset: number, length: number) => Promise<Uint8Array>;
   /** becomes the metadata JSON; `equaltiles` is added, `healpix` and `parts` removed */
   meta: Record<string, any>;
+  /** `healpix` section of the source archives without `face`, kept for `unpack` */
+  section?: Record<string, any>;
+  /** name, type, description, attribution and version of the source archives, kept for `unpack` */
+  archive?: Record<string, any>;
   output: string;
   internalCompression?: number;
   bbox?: [number, number, number, number];
@@ -204,7 +241,10 @@ export async function writeEquat(o: WriteEquatParams): Promise<PackResult> {
     });
 
     // 4. metadata, header, output
-    const meta: Record<string, any> = { ...index, equaltiles: { spec: "0.1", extent: index.extent ?? 4096, tileY: "up" } };
+    const meta: Record<string, any> = { ...index, equaltiles: {
+      spec: "0.1", ...(isVector(index, tileType) ? { extent: index.extent ?? 4096 } : {}), tileY: "up",
+      ...(o.section ? { healpix: o.section } : {}), ...(o.archive ? { archive: o.archive } : {})
+    } };
     delete meta.healpix;
     delete meta.parts; // one file, one archive: how the source was cut into files is not its content
     meta.minOrder ??= minOrder;

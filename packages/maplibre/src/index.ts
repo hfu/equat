@@ -29,13 +29,21 @@ export function equatArchiveOptions(archive: EquatArchive): PluginArchiveOptions
 interface ProtocolLike {
   add(archive: unknown): void;
 }
+const latitudes = new WeakMap<ProtocolLike, string>();
 type ArchiveCtor = new (baseUrl: string, options: any) => unknown;
 
 /**
  * Register a bundle named `name` with a plugin Protocol. Afterwards the style source URL is
  * `equaltiles://<name>` (or the protocol's own scheme). `ArchiveClass` is the plugin's `EqualTilesArchive`.
+ * Throws when the tiles must not be drawn (ET SPEC 2 and 7): an unknown `kind`, `lat` or `ellipsoid`, a body other than the
+ * Earth (the map is the Earth), or another latitude type than the bundles added before.
  */
 export function addEquatBundle(protocol: ProtocolLike, ArchiveClass: ArchiveCtor, name: string, archive: EquatArchive, options: Record<string, unknown> = {}): string[] {
+  if (!archive.usable) throw new Error(`equat: ${name} cannot be drawn: ${archive.warnings.join("; ")}`);
+  if (archive.body !== "earth") throw new Error(`equat: ${name} is a bundle of another body (${archive.body}), not of the Earth`);
+  const lat = latitudes.get(protocol);
+  if (lat && lat !== archive.latitude) throw new Error(`equat: ${name} has ${archive.latitude} latitude, the bundles added before have ${lat}: they do not fit on one map`);
+  latitudes.set(protocol, archive.latitude);
   protocol.add(new ArchiveClass(name, { ...options, ...equatArchiveOptions(archive) }));
   return archive.warnings;
 }

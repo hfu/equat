@@ -16,7 +16,7 @@ Checked on 2026-12-25 with equat `5e23c9f`, and updated with each fix since. Num
 - **Tiles are safe.** `pack` and `unpack` never change a tile. The numbering agrees with healpy.
 - **The catalog is safe.** It comes back unchanged for vector, elevation and image bundles, also those of the Moon and the planets.
 - **Bundles that must not be drawn** are told by the reader (`usable`) and refused by the MapLibre bridge.
-- **`bake`** does not meet one geometry rule: a feature over a face edge loses a part (I3).
+- **`bake`** follows the geometry rules of section 5, except for buildings of several footprints and building layers (I11).
 
 ## Sections 1 to 4: faces, angles, coordinates, numbers
 
@@ -40,7 +40,7 @@ equat copies tiles, so a packed bundle is as good as its source. The rows below 
 | Cut at the tile edge, no buffer | yes | Same file: no vertex outside 0..extent, buildings aside |
 | Both neighbours end at the same point | yes | Tests with random shapes. Sapporo, orders 11-14: 10,630 of 10,636 cut ends of polygons agree; at the other 6 the neighbour has only a sliver without area. Lines: 83,475 of 83,576; in the random test every true cut agrees, so the others are taken to be ends and pieces shorter than a unit (not looked at one by one) (D25) |
 | Points added where an edge bends | yes | Points are added until an edge is within half a unit (of 4096) of its true curve, also at the fold of HEALPix at latitude ±41.94 degrees. Tests at orders 0 to 14; GSI data over the fold in southern Hokkaido is within 0.4 units, up to 31 before (D23) |
-| Features that reach another face | no | Only the part on the face of the first vertex is written. A test box over longitude 90 loses half. Japan is inside face 1 and is not affected (I3) |
+| Features that reach another face | yes | Cut once for each face. On the ellipsoid, the area of test boxes over the corners and edges of the faces, the antimeridian and the poles is kept within 0.1% at orders 2 and 4. Cut points on the two sides of a face edge are rounded on their own and may be a unit apart (D27) |
 | A point is in one tile | yes | By its face coordinates |
 | A building is whole, in the tile of its centroid | partly | Yes for one footprint. A building of several separate footprints is split, each to its own tile (I11) |
 | Buildings carry `ground`; layers `buildings`, `buildings3d` | no | On purpose for now: `bake` keeps the layers and properties of its source, so its output is a map, not a buildings bundle in the sense of ET SPEC (I11) |

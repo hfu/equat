@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Healpix } from "../packages/bake/src/healpix.js";
-import { assignToCells, assignWhole, project, type LL } from "../packages/bake/src/assign.js";
+import { assignToCells, assignWhole, frameAt, project, type LL } from "../packages/bake/src/assign.js";
 
 const hp = new Healpix("authalic");
 const order = 11;
@@ -50,7 +50,7 @@ describe("edges bend with the grid", () => {
   // largest distance of points of the true lon/lat edge from the projected part, in units of the extent grid
   const off = (hp: Healpix, face: number, a: LL, b: LL, order: number) => {
     const units = 2 ** order * 4096;
-    const P = project(hp, face, [a, b], false, 90 / 2 ** order / 4, units);
+    const P = project(hp, frameAt(hp, a, face), [a, b], false, 90 / 2 ** order / 4, units);
     let max = 0;
     for (let i = 0; i <= 200; i++) {
       const p = hp.toFaceXY(face, a[0] + ((b[0] - a[0]) * i) / 200, a[1] + ((b[1] - a[1]) * i) / 200);
@@ -93,7 +93,7 @@ describe("edges bend with the grid", () => {
   });
   it("adds nothing where the edges are straight enough", () => {
     const ring = sq(0, 0.001);
-    expect(project(hp, 1, ring, true, 90 / 2 ** 14 / 4, 2 ** 14 * 4096)).toHaveLength(ring.reduce((n, a, i) => { const b = ring[(i + 1) % 4]!; return n + Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (90 / 2 ** 14 / 4)); }, 0));
+    expect(project(hp, frameAt(hp, ring[0]!, 1), ring, true, 90 / 2 ** 14 / 4, 2 ** 14 * 4096)).toHaveLength(ring.reduce((n, a, i) => { const b = ring[(i + 1) % 4]!; return n + Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (90 / 2 ** 14 / 4)); }, 0));
   });
 });
 
@@ -136,5 +136,57 @@ describe("cells next to each other are cut at the same points", () => {
     }
     expect(all).toBeGreaterThan(5000);
     expect(missing).toBe(0);
+  });
+});
+
+describe("features over the edge of a face", () => {
+  const E = 4096;
+  const area = (r: [number, number][]) => r.reduce((a, q, i) => { const w = r[(i + 1) % r.length]!; return a + q[0] * w[1] - w[0] * q[1]; }, 0) / 2;
+  const box = (w: number, s: number, e: number, n: number): LL[] => [[w, s], [e, s], [e, n], [w, n]];
+  // faces have the same area on the authalic grid, so what is written must add up to the area on the ellipsoid
+  const check = ([w, s, e, n]: [number, number, number, number], order: number) => {
+    const st = { faceCrossing: 0 };
+    const pieces = assignToCells(hp, { type: "polygon", coords: [box(w, s, e, n)] }, order, E, st);
+    const units = (2 ** order * E) ** 2;
+    const got = pieces.reduce((a, p) => a + p.parts.reduce((b, r) => b + area(r), 0), 0) / units;
+    const want = ((e - w) / 360) * ((hp.zOf(n) - hp.zOf(s)) / 2) * 12;
+    return { got, want, faces: new Set(pieces.map((p) => hp.cellOf(order, p.npix).face)).size, cells: new Set(pieces.map((p) => p.npix)).size === pieces.length, st };
+  };
+  const f = hp.foldLat(0)!;
+  const boxes: [string, [number, number, number, number], number][] = [
+    // around the corners of the faces, and across the middle of their edges
+    ...[-180, -90, 0, 90].flatMap((l) => [f, -f].map((la): [string, [number, number, number, number], number] => [`corner ${l}/${la > 0 ? "N" : "S"}`, [l - 3, la - 3, l + 3, la + 3], 3])),
+    ...[-135, -45, 45, 135].map((l): [string, [number, number, number, number], number] => [`corner ${l}/0`, [l - 3, -3, l + 3, 3], 4]),
+    ...[-180, -90, 0, 90].flatMap((l) => [70, -70].map((la): [string, [number, number, number, number], number] => [`cap ${l}/${la}`, [l - 4, la - 4, l + 4, la + 4], 2])),
+    ["over the antimeridian, beyond 180", [170, 10, 200, 60], 3],
+    ["a ring round the pole", [-180, 80, 180, 85.05], 4],
+    ["to the pole", [-180, 60, 180, 90], 4],
+    ["the whole Mercator square", [-180, -85.05, 180, 85.05], 12]
+  ];
+  for (const [name, b, faces] of boxes) it(`polygon: ${name}`, () => {
+    for (const order of [0, 2, 4]) {
+      const r = check(b, order);
+      expect(Math.abs(r.got / r.want - 1)).toBeLessThan(order ? 1e-3 : 5e-3);
+      expect(r.faces).toBe(faces);
+      expect(r.cells).toBe(true);
+      expect(r.st.faceCrossing).toBe(1);
+    }
+  });
+  it("lines keep their whole length", () => {
+    const order = 5, u = 2 ** order * E;
+    for (const [a, b] of [[[80, 50], [100, 55]], [[-10, 35], [12, 48]], [[-180, 20], [180, 20]], [[175, -60], [190, -30]], [[40, -8], [50, 9]]] as [LL, LL][]) {
+      let want = 0, got = 0;
+      // the length in face coordinates, step by step, each step on the face of its middle
+      for (let i = 0; i < 20000; i++) {
+        const at = (t: number): LL => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        const p = at(i / 20000), q = at((i + 1) / 20000), m = at((i + 0.5) / 20000), face = hp.lonLatToXYF(...m).face;
+        const P = hp.toFaceXY(face, ...p), Q = hp.toFaceXY(face, ...q);
+        want += Math.hypot(P[0] - Q[0], P[1] - Q[1]) * u;
+      }
+      const st = { faceCrossing: 0 };
+      for (const p of assignToCells(hp, { type: "line", coords: [[a, b]] }, order, E, st)) for (const r of p.parts) for (let i = 1; i < r.length; i++) got += Math.hypot(r[i]![0] - r[i - 1]![0], r[i]![1] - r[i - 1]![1]);
+      expect(Math.abs(got / want - 1)).toBeLessThan(1e-3);
+      expect(st.faceCrossing).toBe(1);
+    }
   });
 });

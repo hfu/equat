@@ -90,8 +90,12 @@ export class Healpix {
    * outside they extend the same formulas past the square (used to cut features that reach over a cell edge).
    */
   toFaceXY(face: number, lon: number, lat: number): [number, number] {
+    return this.frameXY(face, normLon(lon - FACE_LON[face]!), lat);
+  }
+
+  /** The same, from the longitude relative to the face centre, which may be beyond 180 degrees: a long feature has no jump. */
+  frameXY(face: number, dl: number, lat: number): [number, number] {
     const z = this.zOf(lat);
-    const dl = normLon(lon - FACE_LON[face]!);
     let s: number, d: number;
     if (face < 4) {
       if (z <= 2 / 3) { s = 1.5 * z; d = dl / 45; }

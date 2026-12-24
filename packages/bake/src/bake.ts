@@ -120,8 +120,9 @@ export async function bake(o: BakeOptions): Promise<any> {
   const fieldTypes: Record<string, Record<string, string>> = {};
   /** "z/x/y layer extent" of the source layers that were scaled to 4096 */
   const rescaled = new Set<string>();
+  const dataFh = await fs.open(path.join(tmp, "tiles.bin"), "w");
+  let dataOpen = true;
   try {
-    const dataFh = await fs.open(path.join(tmp, "tiles.bin"), "w");
     let dataOff = 0;
     const sorter = new ExternalSorter({ dir: tmp, recSize: TILE_REC, keySize: 8, memory: Math.max(1 << 20, Math.floor((o.memory ?? 64 << 20) / 2)) });
     let tileCount = 0, rawBytes = 0, faceMask = 0;
@@ -437,6 +438,7 @@ export async function bake(o: BakeOptions): Promise<any> {
       log(`  baked ${jobTiles} tiles (${(jobBytes / 1e6).toFixed(2)} MB raw), empty cells ${stats.jobs[order].emptyCells}, max ${rawArr[rawArr.length - 1] ?? 0} B`);
     }
     await dataFh.close();
+    dataOpen = false;
     stats.rescaledExtent = [...rescaled].sort();
     stats.limits.push("A feature that crosses a face edge is cut once for each face (counted in faceCrossingFeatures). The cuts on both sides of the edge are rounded on their own.");
     stats.limits.push("A stitch group that fails keeps its pieces as they are (stitch.failedGroups).");
@@ -485,6 +487,7 @@ export async function bake(o: BakeOptions): Promise<any> {
     void sha256; void area2; void os;
     return stats;
   } finally {
+    if (dataOpen) await dataFh.close(); // the bake failed
     await src.close();
     await fs.rm(tmp, { recursive: true, force: true });
   }

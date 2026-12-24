@@ -4,7 +4,7 @@ This page compares equat with the [EqualTiles specification](https://github.com/
 ("ET SPEC"), section by section, as of its commit `5a8ebc6` (2026-12-24). It says what works, what does not work yet,
 and how each point was checked. ET SPEC belongs to Kenji Yoshida; the rules are only named here, not copied.
 
-Checked on 2026-12-25 with equat `5e23c9f`. Numbers such as **I1** point to the plan in
+Checked on 2026-12-25 with equat `5e23c9f`, and updated with each fix since. Numbers such as **I1** point to the plan in
 [notes/interop-plan-2026-12-25.md](notes/interop-plan-2026-12-25.md) (Japanese).
 
 - **yes**: done, with a check
@@ -18,8 +18,7 @@ Checked on 2026-12-25 with equat `5e23c9f`. Numbers such as **I1** point to the 
 - **Elevation and image bundles** can be packed and read, but `unpack` adds a wrong `extent` and loses part of the
   `healpix` section (I4, I5).
 - **Moon and planet bundles** can be packed, but the reader warns about an ellipsoid that ET SPEC allows (I6).
-- **`bake`** does not meet two geometry rules everywhere. Long edges over latitude 41.94 degrees north or south, and long
-  edges in low orders, are not bent finely enough (I1). A feature over a face edge loses a part (I3).
+- **`bake`** does not meet one geometry rule: a feature over a face edge loses a part (I3).
 
 ## Sections 1 to 4: faces, angles, coordinates, numbers
 
@@ -42,7 +41,7 @@ equat copies tiles, so a packed bundle is as good as its source. The rows below 
 | y up, outer rings counter-clockwise | yes | 454,682 polygons of Sapporo, orders 11-14: none the wrong way round |
 | Cut at the tile edge, no buffer | yes | Same file: no vertex outside 0..extent, buildings aside |
 | Both neighbours end at the same point | partly | Polygons: 10,024 of 10,036 cut points agree. Lines: 83,056 of 83,410. Some of the others only touch the edge; not all are explained (I2) |
-| Points added where an edge bends | partly | Edges are split at a fixed length, a quarter of a tile. HEALPix has a fold at latitude ±41.94 degrees: edges over it were up to 31 units off (of 4096) in GSI data of southern Hokkaido, at orders 5 to 13 (about 5 m at order 13). Away from the fold, long edges are within 0.7 units from order 7 up, but 11 units off at order 3 and more below (I1) |
+| Points added where an edge bends | yes | Points are added until an edge is within half a unit (of 4096) of its true curve, also at the fold of HEALPix at latitude ±41.94 degrees. Tests at orders 0 to 14; GSI data over the fold in southern Hokkaido is within 0.4 units, up to 31 before (D23) |
 | Features that reach another face | no | Only the part on the face of the first vertex is written. A test box over longitude 90 loses half. Japan is inside face 1 and is not affected (I3) |
 | A point is in one tile | yes | By its face coordinates |
 | A building is whole, in the tile of its centroid | partly | Yes for one footprint. A building of several separate footprints is split, each to its own tile (I11) |
@@ -96,7 +95,7 @@ These were met while comparing. They are notes, not requests, and nothing here h
 1. **Moon.** Section 2 says `"MOON"`; the published catalogs say `"Moon"`.
 2. **`healpix` section of raster archives.** Section 6 shows the vector form only. Published archives have `width`, `col`, `row`,
    `kind`, `encoding` and more, and no `extent` or `tileY`.
-3. **Bent edges.** Section 5 says that points are added, but not how close the result must be. equat plans for half a unit.
+3. **Bent edges.** Section 5 says that points are added, but not how close the result must be. `bake` stays within half a unit.
 4. **Parts.** What may a face without parts hold from `minOrder` up? Do `faces[].tiles` and `bytes` count parts? (See issue 19 of this repository.)
 5. **Files beside the catalog.** `attributionFile` is used but not described.
 6. **Building of several footprints.** Is it one building with one representative point, or several?

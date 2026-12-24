@@ -215,6 +215,9 @@ The covered area as an IVOA MOC string may be added in a later version.
   - A building is whole in one tile, so its coordinates may be outside 0..extent. To draw a tile, also look at the
     buildings of its neighbours.
   - Everything else is cut at the tile edge without a buffer.
+  - A straight edge of the source (straight in longitude and latitude) is a curve in face coordinates, and has a corner where it crosses
+    |z| = 2/3 (geodetic latitude 41.94 degrees on the authalic grid). ET SPEC asks for added points but gives no limit.
+    `bake` adds points until the edge is within half a unit of `extent` of that curve, before rounding.
 
 ## 7. Extending the format
 

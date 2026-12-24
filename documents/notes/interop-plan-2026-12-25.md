@@ -139,7 +139,7 @@
 
 1. **全国の bake をどうするか。** 今の版(`5e23c9f`)で焼くと、北緯 41.94 度をまたぐ長い辺がずれる。I1・I2 の後に焼き直すのを勧める。今の回は、処理時間や容量の確認としては役に立つ。
 2. **I11 の (a) か (b) か。** → (a)(2026-12-25)。
-3. INTEROP.md の「Open questions」を、Kenji さんに伝えるか。→ issue で伝える(2026-12-25)。下書きは `issue-draft-equaltiles-spec-notes.md`、投稿は hfu の確認後。
+3. INTEROP.md の「Open questions」を、Kenji さんに伝えるか。→ issue で伝える(2026-12-25)。https://github.com/kenjiyoshidahome2026-bit/equaltiles/issues/10 として投稿した(2026-12-25)。返事があれば INTEROP.md と SPEC.md に反映する。
 
 ## 確かめていないこと
 

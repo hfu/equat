@@ -1,6 +1,6 @@
-# 下書き: EqualTiles への issue(未送信)
+# EqualTiles への issue(2026-12-25 投稿済み)
 
-宛先: https://github.com/kenjiyoshidahome2026-bit/equaltiles/issues(新規)。**hfu が文面を確認してから投稿する。**
+投稿先: https://github.com/kenjiyoshidahome2026-bit/equaltiles/issues/10。hfu の確認後、この文面のまま投稿した。
 裏付け: SPEC `5a8ebc6`(2026-12-25 時点の最新)と、同じ日に Hugging Face で読んだ `index.json`。
 
 ## 題名

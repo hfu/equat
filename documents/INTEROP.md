@@ -91,7 +91,8 @@ plugin `getIndex()` and a function that reads a tile.
 
 ## Open questions about ET SPEC
 
-These were met while comparing. They are notes, not requests, and nothing here has been sent.
+These were met while comparing. They are notes, not requests. They were sent on 2026-12-25 as
+[issue 10 of EqualTiles](https://github.com/kenjiyoshidahome2026-bit/equaltiles/issues/10).
 
 1. **Moon.** Section 2 says `"MOON"`; the published catalogs say `"Moon"`.
 2. **`healpix` section of raster archives.** Section 6 shows the vector form only. Published archives have `width`, `col`, `row`,

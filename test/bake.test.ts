@@ -302,3 +302,20 @@ describe("a bake over the edge of a face", () => {
     } finally { await fs.rm(dir, { recursive: true, force: true }); }
   });
 });
+
+describe("a bake that fails", () => {
+  it("leaves no file open", async () => {
+    // on Node 26 an open handle is an error when it is collected
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "equat-fail-test-"));
+    const openFiles = async () => (await fs.readdir("/dev/fd")).length;
+    try {
+      const none = { format: "mlt" as const, describe: "empty", async get() { return null; }, async close() {} };
+      const fail = () => expect(bake({ source: "empty", sourceOverride: none, output: path.join(dir, "x.equat"), bboxes: [[141.3, 43, 141.31, 43.01]], orders: [10], tmpDir: dir })).rejects.toThrow(/no tile/);
+      await fail();
+      const before = await openFiles();
+      for (let i = 0; i < 5; i++) await fail();
+      expect(await openFiles()).toBe(before);
+      expect(await fs.readdir(dir)).toEqual([]);
+    } finally { await fs.rm(dir, { recursive: true, force: true }); }
+  });
+});

@@ -37,9 +37,9 @@ Measurements are in `documents/notes/stage4-measurements.md`. A draft note for K
 ## Which bundles
 
 `pack`, `unpack` and `verify` copy tiles as they are, so any EqualTiles bundle can be packed: vector, elevation, images, and
-those of the Moon and the planets. Before you draw a tile, look at `kind`, `lat` and `ellipsoid` in `getIndex()`: skip a
-`kind` you do not know, and do not put files of two bodies or two latitude types on one map. The reader does not check `kind` for
-you yet. After `unpack`, the catalog of an elevation or image bundle has an `extent` that should not be there (I4 in INTEROP.md).
+those of the Moon and the planets. Before you draw a tile, look at `archive.usable`: it is
+false when the reader does not know the `kind`, `lat` or `ellipsoid`. Do not put files of two bodies (`archive.body`) or two latitude
+types on one map. `addEquatBundle` of `@equat/maplibre` checks this and throws.
 
 ## Use
 

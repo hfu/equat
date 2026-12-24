@@ -40,7 +40,7 @@ async function archive(file: string, face: number, tiles: Tile[], ...layers: str
   await writePmtilesFile({
     output: file, orderFile, count: sorted.length, dir: work, memory: 1 << 20,
     read: async (_s, i) => bytes[i]!, dedupe: "content",
-    metadata: { name: "parts test", vector_layers: layers.map((id) => ({ id, fields: {} })), healpix: { face } },
+    metadata: { name: "parts test", vector_layers: layers.map((id) => ({ id, fields: {} })), healpix: { scheme: "healpix-face", face, z: "Norder", x: "ix", y: "iy", extent: 4096, tileY: "up" } },
     tileType: TileType.Mvt, tileCompression: Compression.None, minZoom: Math.min(...zs), maxZoom: Math.max(...zs),
     bounds: [-10, -10, 10, 10], center: [0, 0, 0]
   });

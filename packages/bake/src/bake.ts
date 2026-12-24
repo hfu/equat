@@ -467,7 +467,7 @@ export async function bake(o: BakeOptions): Promise<any> {
       format: "mlt", minOrder: orders[0], maxOrder: orders[orders.length - 1], extent,
       lat: hp.lat, ellipsoid: hp.ellipsoid,
       coverage: { bboxes: o.bboxes, emptyCellsWritten: !!o.writeEmpty },
-      faces: [...perFace].sort((a, b) => a[0] - b[0]).map(([face, tiles]) => ({ face, tiles })),
+      faces: [...perFace].sort((a, b) => a[0] - b[0]).map(([face, tiles]) => ({ face, file: `face${face}.pmtiles`, tiles })),
       tiles: tileCount, bytes: rawBytes,
       vector_layers: stats.layersUnion.map((id: string) => ({ id, fields: fieldTypes[id] ?? {}, minzoom: orders[0], maxzoom: orders[orders.length - 1] })).map((l) => ({ ...l, fields: canonProps(l.fields) }))
     };

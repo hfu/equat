@@ -14,10 +14,8 @@ Checked on 2026-12-25 with equat `5e23c9f`, and updated with each fix since. Num
 ## In short
 
 - **Tiles are safe.** `pack` and `unpack` never change a tile. The numbering agrees with healpy.
-- **Vector bundles of the Earth** (the OpenStreetMap ones) keep their whole catalog in a round trip.
-- **Elevation and image bundles** can be packed and read, but `unpack` adds a wrong `extent` and loses part of the
-  `healpix` section (I4, I5).
-- **Moon and planet bundles** can be packed, but the reader warns about an ellipsoid that ET SPEC allows (I6).
+- **The catalog is safe.** It comes back unchanged for vector, elevation and image bundles, also those of the Moon and the planets.
+- **Bundles that must not be drawn** are told by the reader (`usable`) and refused by the MapLibre bridge.
 - **`bake`** does not meet one geometry rule: a feature over a face edge loses a part (I3).
 
 ## Sections 1 to 4: faces, angles, coordinates, numbers
@@ -29,8 +27,8 @@ Checked on 2026-12-25 with equat `5e23c9f`, and updated with each fix since. Num
 | Norder up to 24 | yes | Same limit |
 | Authalic latitude, WGS84 and GRS80 | yes | `bake` computes it; Tahiti and Sapporo are drawn in the right place |
 | Missing `lat` means geodetic | yes | Reader and `bake-verify` |
-| Ellipsoids `MOON`, `MERCURY`, `VENUS`, `MARS` | no | The reader warns "unknown ellipsoid". Published Moon bundles write `Moon`, not `MOON` (I6) |
-| Bodies and latitude types are not mixed | no | The reader gives the values, but there is no check when two files are put on one map (I7) |
+| Ellipsoids `MOON`, `MERCURY`, `VENUS`, `MARS` | yes | The reader knows the six names, without case (published Moon bundles write `Moon`), and gives the `body`. `bake` makes Earth bundles only |
+| Bodies and latitude types are not mixed | yes | `addEquatBundle` refuses a body other than the Earth, and a second latitude type. A program that uses the reader alone checks `usable`, `body` and `latitude` itself |
 
 ## Section 5: inside a tile
 
@@ -40,7 +38,7 @@ equat copies tiles, so a packed bundle is as good as its source. The rows below 
 |---|---|---|
 | y up, outer rings counter-clockwise | yes | 454,682 polygons of Sapporo, orders 11-14: none the wrong way round |
 | Cut at the tile edge, no buffer | yes | Same file: no vertex outside 0..extent, buildings aside |
-| Both neighbours end at the same point | partly | Polygons: 10,024 of 10,036 cut points agree. Lines: 83,056 of 83,410. Some of the others only touch the edge; not all are explained (I2) |
+| Both neighbours end at the same point | partly | Sapporo, orders 11-14: polygons 10,632 of 10,640 cut ends, lines 83,475 of 83,576. In a test with random lines every true cut agrees. For polygons, 50 cuts of random shapes differ; a first fix was worse on real data and was not taken (I2) |
 | Points added where an edge bends | yes | Points are added until an edge is within half a unit (of 4096) of its true curve, also at the fold of HEALPix at latitude ±41.94 degrees. Tests at orders 0 to 14; GSI data over the fold in southern Hokkaido is within 0.4 units, up to 31 before (D23) |
 | Features that reach another face | no | Only the part on the face of the first vertex is written. A test box over longitude 90 loses half. Japan is inside face 1 and is not affected (I3) |
 | A point is in one tile | yes | By its face coordinates |
@@ -54,24 +52,24 @@ equat copies tiles, so a packed bundle is as good as its source. The rows below 
 |---|---|---|
 | Read `face{f}.pmtiles`, z = Norder, x = ix, y = iy | yes | Tahiti: 8,991 tiles, the same bytes as pmtiles.js reads |
 | Read parts | yes | 18 tests; Tahiti cut into 100 parts. No bundle with parts is published yet |
-| Refuse archives that are not on this grid | no | `pack` checks `healpix.face` only. An archive without a `healpix` section, or with another `scheme`, is taken without a word (I10) |
-| Write a correct `healpix` section | partly | Yes for vector tiles. For raster and elevation tiles `unpack` writes the vector form: `width`, `col`, `row`, `kind`, `encoding`, `rootOrder`, `tol` are lost, and a wrong `extent` is added (I5) |
+| Refuse archives that are not on this grid | yes | `pack` stops when the `healpix` section is missing or has another `scheme`, `z`, `x` or `y` |
+| Write a correct `healpix` section | yes | `pack` keeps the section and `unpack` writes it back. From a file made before 2026-12-25, raster tiles get only `kind`, `encoding` and `width` |
 | Not read as Web Mercator | yes | Another magic number: PMTiles readers stop with an error |
 
 ## Section 7: catalog
 
 Checked with the 12 catalogs on Hugging Face that could be read on 2026-12-25 (elevation, colour, OpenStreetMap; the Earth, the Moon, Mars,
-Mercury, Venus), each with the archive metadata of its face 0 and one dummy tile.
+Mercury, Venus), each with the archive metadata of its face 0 and one dummy tile at its first and last order.
 
 | Rule | State | Check, or what is missing |
 |---|---|---|
-| `getIndex()` gives the catalog | partly | The same for all 12. A catalog that has `name`, `type`, `description` or `version` would lose them (I8) |
-| `unpack` gives the catalog | partly | The same for the 3 vector catalogs. For the other 9, `extent: 4096` is added (I4) |
-| `extent` for vector tiles only | no | Same point (I4) |
-| Unknown `kind` is skipped | no | The reader and the MapLibre bridge do not look at `kind` (I7) |
-| `faces` entries have `face` and `file` | partly | Not in files made by `bake`: they have no `file` (I9) |
-| `minOrder`, `maxOrder` are right | partly | `pack` copies them without a check against the tiles; the header is right (I10) |
-| Files beside `index.json` | no | `attributionFile` of `equaltiles-dem` is not packed, and `pack` does not say so (I10) |
+| `getIndex()` gives the catalog | yes | The same for all 12, also with a `name` or `version` of its own |
+| `unpack` gives the catalog | yes | The same for all 12 |
+| `extent` for vector tiles only | yes | Tests with elevation, image and surfel catalogs |
+| Unknown `kind` is skipped | yes | The reader warns and `usable` is false; `addEquatBundle` throws |
+| `faces` entries have `face` and `file` | yes | `bake` writes both; the reader adds `file` for older files |
+| `minOrder`, `maxOrder` are right | yes | `pack` writes the orders of the tiles, and warns |
+| Files beside `index.json` | partly | Not packed. `pack` warns about `attributionFile`, and stops if there is no `attribution` |
 | `replaces`, `covers`, `zUnit` | copied | A viewer has to act on them |
 | `parts` | yes | Read by `pack`, never written to a `.equat` file |
 

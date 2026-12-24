@@ -24,9 +24,14 @@ export interface EqualTilesIndex {
 }
 
 const KNOWN_LAT = new Set(["geodetic", "authalic"]);
-const KNOWN_ELLIPSOID = new Set(["WGS84", "GRS80"]);
+/** Ellipsoids of ET SPEC section 2 and their body. Names are compared without case: published Moon bundles write "Moon". */
+const BODY: Record<string, string> = { WGS84: "earth", GRS80: "earth", MOON: "moon", MERCURY: "mercury", VENUS: "venus", MARS: "mars" };
+/** Values of `kind` in ET SPEC section 7. A missing `kind` is a vector bundle. */
+const KNOWN_KIND = new Set(["raster-dem", "raster", "surfels"]);
 /** Keys of the metadata that are not part of EqualTiles' index.json. */
-const NOT_INDEX = new Set(["equaltiles", "vector_layers", "name", "type", "description", "version", "parts"]);
+const NOT_INDEX = new Set(["equaltiles", "vector_layers", "parts"]);
+/** These came from the archives, not from the catalog, in files without `equaltiles.archive`. */
+const OLD_NOT_INDEX = new Set(["name", "type", "description", "version"]);
 
 export interface GetTileOptions {
   /** Return the tile after removing the tile compression. Default false: the stored bytes. */
@@ -69,7 +74,8 @@ export class EquatArchive {
     if (m.lat !== undefined && !KNOWN_LAT.has(m.lat)) {
       this.warnings.push(`unknown latitude type "${m.lat}": tiles may be placed wrongly (geodetic and authalic differ by up to 0.128 degrees)`);
     }
-    if (m.ellipsoid !== undefined && !KNOWN_ELLIPSOID.has(m.ellipsoid)) this.warnings.push(`unknown ellipsoid "${m.ellipsoid}"`);
+    if (!this.body) this.warnings.push(`unknown ellipsoid "${m.ellipsoid}"`);
+    if (m.kind !== undefined && !KNOWN_KIND.has(m.kind)) this.warnings.push(`unknown kind "${m.kind}": skip this bundle, do not guess what its tiles are`);
   }
 
   /** Release the file handle of a local file. Safe to call on other sources. */
@@ -80,6 +86,22 @@ export class EquatArchive {
   /** "geodetic" when the file does not say (SPEC section 7). */
   get latitude(): string {
     return this.metadata?.lat ?? "geodetic";
+  }
+
+  /** What the tiles hold: "vector" when the file does not say. */
+  get kind(): string {
+    return this.metadata?.kind ?? "vector";
+  }
+
+  /** "earth", "moon", "mercury", "venus" or "mars"; undefined for an ellipsoid that ET SPEC does not name. */
+  get body(): string | undefined {
+    const name = String(this.metadata?.ellipsoid ?? "WGS84").toUpperCase();
+    return Object.hasOwn(BODY, name) ? BODY[name] : undefined;
+  }
+
+  /** False when `kind`, `lat` or `ellipsoid` has a value this reader does not know: the tiles must not be drawn. */
+  get usable(): boolean {
+    return this.body !== undefined && KNOWN_LAT.has(this.latitude) && (this.kind === "vector" || KNOWN_KIND.has(this.kind));
   }
 
   private async bytes(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
@@ -96,11 +118,14 @@ export class EquatArchive {
   /** The EqualTiles index.json shape for this file. `faces` comes from the stored reference values, or from the face mask. */
   getIndex(): EqualTilesIndex {
     const idx: EqualTilesIndex = {};
-    for (const [k, v] of Object.entries(this.getMetadata())) if (!NOT_INDEX.has(k)) idx[k] = v;
+    const m = this.getMetadata(), old = !m.equaltiles?.archive;
+    for (const [k, v] of Object.entries(m)) if (!NOT_INDEX.has(k) && !(old && OLD_NOT_INDEX.has(k))) idx[k] = v;
     if (!Array.isArray(idx.faces)) {
       idx.faces = [];
       for (let f = 0; f < 12; f++) if (this.header.faceMask & (1 << f)) idx.faces.push({ face: f, file: `face${f}.pmtiles` });
     }
+    // files that `bake` made before 2026-12-25 have no `file`
+    idx.faces = idx.faces.map((f) => (f.file ? f : { ...f, file: `face${f.face}.pmtiles` }));
     return idx;
   }
 

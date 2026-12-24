@@ -94,11 +94,11 @@ export function orientRings(rings: Pt[][]): Pt[][] {
 function ordered(a: Pt, b: Pt): [Pt, Pt] {
   return a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [a, b] : [b, a];
 }
-function atX(a: Pt, b: Pt, x: number): Pt {
+export function atX(a: Pt, b: Pt, x: number): Pt {
   const [p, q] = ordered(a, b);
   return [x, Math.round(p[1] + ((x - p[0]) / (q[0] - p[0])) * (q[1] - p[1]))];
 }
-function atY(a: Pt, b: Pt, y: number): Pt {
+export function atY(a: Pt, b: Pt, y: number): Pt {
   const [p, q] = ordered(a, b);
   return [Math.round(p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0])), y];
 }

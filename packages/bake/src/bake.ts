@@ -8,6 +8,7 @@
  *   4. features go to cells in face coordinates and are quantized to the extent grid
  *   5. each cell becomes one MLT tile; empty cells are not written unless asked
  */
+import { closeSync, openSync, readSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -121,6 +122,7 @@ export async function bake(o: BakeOptions): Promise<any> {
   /** "z/x/y layer extent" of the source layers that were scaled to 4096 */
   const rescaled = new Set<string>();
   const dataFh = await fs.open(path.join(tmp, "tiles.bin"), "w");
+  const dataOut = new BufWriter(dataFh);
   let dataOpen = true;
   try {
     let dataOff = 0;
@@ -388,7 +390,7 @@ export async function bake(o: BakeOptions): Promise<any> {
         const gz = gzipSync(raw, { level: 6 });
         gz[9] = 255; // the OS byte of the gzip header differs by platform (as in the writer)
         const { face, ix, iy } = hp.cellOf(order, npix);
-        await dataFh.write(gz, 0, gz.length, dataOff);
+        await dataOut.write(gz);
         await sorter.add(tileRecord(faceIxIyToTileId(face, order, ix, iy), 0, dataOff, gz.length));
         dataOff += gz.length;
         sizes.push({ npix, raw: raw.length, gz: gz.length });
@@ -439,6 +441,7 @@ export async function bake(o: BakeOptions): Promise<any> {
       stats.layersUnion.sort();
       log(`  baked ${jobTiles} tiles (${(jobBytes / 1e6).toFixed(2)} MB raw), empty cells ${stats.jobs[order].emptyCells}, max ${rawArr[rawArr.length - 1] ?? 0} B`);
     }
+    await dataOut.flush();
     await dataFh.close();
     dataOpen = false;
     stats.rescaledExtent = [...rescaled].sort();
@@ -458,7 +461,7 @@ export async function bake(o: BakeOptions): Promise<any> {
     }
     await ow.flush(); await ow.fh.close();
     const { tileIdToFaceIxIy } = await import("@equat/core");
-    const dataRead = await fs.open(path.join(tmp, "tiles.bin"), "r");
+    const dataRead = openSync(path.join(tmp, "tiles.bin"), "r");
     const env: BBox = [Math.min(...o.bboxes.map((b) => b[0])), Math.min(...o.bboxes.map((b) => b[1])), Math.max(...o.bboxes.map((b) => b[2])), Math.max(...o.bboxes.map((b) => b[3]))];
     const meta = {
       name: o.name ?? "equat bake",
@@ -478,11 +481,11 @@ export async function bake(o: BakeOptions): Promise<any> {
       const res = await writeEquat({
         orderFile, count, dir: tmp, memory: o.memory ?? 64 << 20, faceMask, tileType: TileType.Mlt, tileCompression: Compression.Gzip,
         minOrder: tileIdToFaceIxIy(firstId).order, maxOrder: tileIdToFaceIxIy(lastId).order,
-        read: async (_s, off, len) => { const b = new Uint8Array(len); await dataRead.read(b, 0, len, off); return b; },
+        read: async (_s, off, len) => { const b = new Uint8Array(len); readSync(dataRead, b, 0, len, off); return b; },
         meta, output: o.output, bbox: env, log
       });
       stats.output = { file: o.output, ...res };
-    } finally { await dataRead.close(); }
+    } finally { closeSync(dataRead); }
     const sp = o.statsPath ?? path.join(path.dirname(path.resolve(o.output)), "stats.json");
     await fs.writeFile(sp, JSON.stringify(stats, null, 2));
     log(`stats -> ${sp}`);

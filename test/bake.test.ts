@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createHook } from "node:async_hooks";
+import { gzipSync } from "node:zlib";
+import { Compression, TileType, zxyToTileId } from "pmtiles";
+import { manifestOf, manifestText, tileRecord, writePmtilesFile } from "@equat/writer";
 import { decodeTile, encodeTile } from "@maplibre/mlt";
 import { open } from "@equat/reader";
 import { Healpix, cellBlocksInBbox, cellsInBbox } from "../packages/bake/src/healpix.js";
@@ -346,6 +350,35 @@ describe("vertex error of a layer that is cut", () => {
       expect(stats.vertexErrorM.samples).toBeGreaterThan(20);
       expect(stats.vertexErrorM.max).toBeLessThan(0.6); // a unit of order 12 is about 0.39 m
       expect((await verifyBake(output, { statsPath })).lines.join("\n")).toMatch(/PASS stats-vertex-error/);
+    } finally { await fs.rm(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe("a source file on this computer", () => {
+  it("gives the same tiles as any other source, and does not use the thread pool for every tile", async () => {
+    // on macOS the threads of the pool can stop waking up after some millions of waits (libuv issue 5280)
+    const z = 12, n = 2 ** z, x0 = Math.floor(((141.35 + 180) / 360) * n), y0 = Math.floor(((1 - Math.asinh(Math.tan((43.06 * Math.PI) / 180)) / Math.PI) / 2) * n);
+    const tiles: { z: number; x: number; y: number; bytes: Uint8Array }[] = [];
+    for (let dx = 0; dx < 8; dx++) for (let dy = 0; dy < 8; dy++) tiles.push({ z, x: x0 + dx, y: y0 + dy, bytes: encodeTile([
+      { name: "p", extent: 4096, features: [{ geometry: { type: "Point", coordinates: [2000, 2000] }, properties: { k: dx * 8 + dy } }] }]) });
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "equat-local-test-"));
+    try {
+      const sorted = tiles.map((t) => ({ id: zxyToTileId(t.z, t.x, t.y), b: gzipSync(t.bytes) })).sort((a, b) => a.id - b.id);
+      await fs.writeFile(path.join(dir, "order.bin"), Buffer.concat(sorted.map((t, i) => tileRecord(t.id, 0, i, t.b.length))));
+      const file = path.join(dir, "src.pmtiles");
+      await writePmtilesFile({ output: file, orderFile: path.join(dir, "order.bin"), count: sorted.length, read: async (_s, i) => sorted[i]!.b, dedupe: undefined, dir, memory: 1 << 22,
+        metadata: {}, tileType: TileType.Mlt, tileCompression: Compression.Gzip, minZoom: z, maxZoom: z, bounds: [-180, -85, 180, 85], center: [0, 0, 0] });
+      const lon = (x: number) => ((x0 + x) / n) * 360 - 180, lat = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y0 + y)) / n))) * 180) / Math.PI;
+      const o = { orders: [12], zOffset: 0, bboxes: [[lon(0), lat(8), lon(8), lat(0)] as [number, number, number, number]], tmpDir: dir };
+      let jobs = 0;
+      const hook = createHook({ init(_id, type) { if (type === "FSREQPROMISE") jobs++; } }).enable();
+      const a = await bake({ ...o, source: file, output: path.join(dir, "a.equat"), statsPath: path.join(dir, "a.json") });
+      hook.disable();
+      const src = { format: "mlt" as const, describe: file, async get(tz: number, x: number, y: number) { return tiles.find((t) => t.z === tz && t.x === x && t.y === y)?.bytes ?? null; }, async close() {} };
+      await bake({ ...o, source: file, sourceOverride: src, output: path.join(dir, "b.equat"), statsPath: path.join(dir, "b.json") });
+      expect(a.jobs[12].bakedTiles).toBe(64);
+      expect(jobs).toBeLessThan(64);
+      expect(manifestText(await manifestOf(path.join(dir, "a.equat")))).toBe(manifestText(await manifestOf(path.join(dir, "b.equat"))));
     } finally { await fs.rm(dir, { recursive: true, force: true }); }
   });
 });

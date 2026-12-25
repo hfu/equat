@@ -174,7 +174,7 @@
   hfu は `smartmaps/foil4gr1` に上げる方針も述べたが、それが何か(リポジトリか、Source Cooperative のプロダクトか)は**未確認**。確認するまで何も上げない。
   別のセッション(dorayaki)も同時に上げているとのことなので、同じ場所への重ね書きにならないよう、実行前に宛先を確認する。
 - **アップロード済み(2026-12-20、hfu の承認後)**: `fixtures/sapporo/sapporo-station.equat`(2,178,967 B、`lat: "geodetic"`)を
-  `s3://smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat`(https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat)に置いた。
+  `s3://smartmaps/foil4gr1/equat/sapporo/geodetic-2026-12-20.equat`に置いた(2026-12-25 に削除、D32)。
   宛先は事前に一覧で空を確認。出所明示(国土地理院タイル由来の再配布条件)はメタデータの `attribution` に入っている。キー名は `lat` に統一(dorayaki の `latitude` は別表記)。
 
 ## D14 デモに authalic 対応を足す(2026-12-20)
@@ -195,7 +195,7 @@
   `s3://smartmaps/foil4gr1/equat/tahiti/osm-mlt-tahiti.equat`(https://data.source.coop/smartmaps/foil4gr1/equat/tahiti/osm-mlt-tahiti.equat)に置いた。宛先は事前に空を確認。Tahiti デモの右側(.equat)はここから読む(取れなければ `docs/data/` の写し)。
 - **アップロード済み(2026-12-20、hfu の承認後)**: authalic 版の札幌(2,102,481 B、132 タイル、`lat: "authalic"`、bake-verify 合格)を
   `s3://smartmaps/foil4gr1/equat/sapporo/authalic-2026-12-20.equat`(https://data.source.coop/smartmaps/foil4gr1/equat/sapporo/authalic-2026-12-20.equat)に置いた。宛先は事前に存在しないことを確認。
-  geodetic 版(`geodetic-2026-12-20.equat`)と範囲・order は同じ。A と G は混ぜない(名前と `lat` の両方で区別)。デモは `?file=<URL>` でこれを開ける(札幌ページは既定では geodetic 版)。
+  geodetic 版(`geodetic-2026-12-20.equat`)と範囲・order は同じ。A と G は混ぜない(名前と `lat` の両方で区別)。デモは `?file=<URL>` でこれを開ける(札幌ページは既定では geodetic 版)。**追記**: geodetic 版は 2026-12-25 に削除した(D32)。
 - **`docs/data/` の `.equat` を削除(2026-12-20、hfu 指示)**: 予定(2026-12-27 以降)を前倒しした。公開先の 2 ファイルが写しとバイト単位で同じことを確かめてから、
   写しと、写しにもどるフォールバックを外した。Source Cooperative が取れないとき、デモは読み込みエラーを表示する。`fixtures/` の `.equat` は試験で使うので残す。
 
@@ -398,7 +398,9 @@ mix の全国 bake(macOS、Node 26.15.1)は、出力と stats を書いた後、
   - `lat` が無い古いファイルの `latitude` は、これまでどおり `geodetic` と答える(当時の意味のまま)。
   - 緯度の種類が 2 つある場合の検査は、起こり得なくなったので外した。
   - `Healpix` クラスの `geodetic` は残す。古いファイルの検査と、球面で計算する healpy との照合に使う。
-- **影響**: Hugging Face の 12 束のカタログはすべて `authalic`。Source Cooperative の札幌の `geodetic` 版(`geodetic-2026-12-20.equat`)は、デモでは開けなくなる(`?file=` で指定しても描かない)。ファイルを消すかどうかは hfu の判断。
+- **影響**: Hugging Face の 12 束のカタログはすべて `authalic`。Source Cooperative の札幌の `geodetic` 版(`geodetic-2026-12-20.equat`、2,178,967 バイト、MD5 `3f046115dde089d6af20c95056a47431`)は、hfu の承認で 2026-12-25 に削除した。
+  同じ中身が git の `9845d5f` の `fixtures/sapporo/sapporo-station.equat` に残っているので、戻せる。公開ページにこのファイルへのリンクは見つかっていない。
+  他のプロジェクトの geodetic の束は、カードやリンクを先に外すよう各担当に知らせた。束を消すかどうかは hfu が決める。
 - **`hpxd`**: 標高タイルの形式が HPXD.md で定まった。タイルはそのまま写すので `pack`・`unpack` の変更は不要。`check` に、持つ order、タイルの先頭(版・幅・`gap`)、祖先タイルの有無の検査を足した。標高の値は復号しない。
 - **`trees`**: 建物の束に入る点の層。`bake` は作らない(D26 と同じ考え方)。`check` は、点であることと `ground` の値の数を見る。
 - EqualTiles の新しいビューアは、`index.json` の無い束(Sentinel-2)で `index-face0.json` のような面ごとのカタログを読む。SPEC には書かれていないので、equat は対応しない。

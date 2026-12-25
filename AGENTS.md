@@ -17,6 +17,7 @@ Not a separate standard. Do not write it as one. Do not criticize other projects
   Drafts go to `documents/notes/`.
 - License: CC0-1.0 for code and documents; `fixtures/` data keeps its own license (`fixtures/ATTRIBUTION.md`). Do not copy text or code from EqualTiles (CC BY 4.0 / MIT),
   healpy or HEALPix C++ (GPL), or other people's code. If you are about to, stop and write it in DECISIONS.
+- Check the license of a repository before you read its code. Do not read GPL or AGPL code unless hfu asks for it, and never use it as a source for work here or for a contribution to another project. In a contribution, say where the code came from.
 - Treat plans as claims. Check the real state before acting. Put measurements and evidence in the PR.
 - Prefer the smallest working demo first; optimize afterwards (hfu's way).
 - Documents: Simple English, short. DECISIONS and notes may be Japanese.

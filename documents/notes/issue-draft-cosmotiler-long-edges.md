@@ -1,6 +1,6 @@
 # 下書き: cosmotiler への報告(長い辺と authalic 緯度)
 
-- 宛先の案: `yuiseki/cosmotiler` の新しい issue。**未投稿。投稿は hfu の確認後。**
+- 宛先: `yuiseki/cosmotiler`。hfu の確認後に投稿済み: https://github.com/yuiseki/cosmotiler/issues/5 (2026-12-25)
 - 対象: main `1ac40e9`(2026-12-25)。
 - 確かめ方: `core/{body,hpx,projection}.rs` と `vector/project.rs` だけを取り出してコンパイルし、GRS80 で測った(cosmotiler 全体は、手元の Rust が古くビルドできなかった)。直し方の数値は、手元の写しを変えて測った。
 - 確かめていないこと: 書き出したタイルでの見え方、cosmotiler 自身の試験、処理時間への影響。

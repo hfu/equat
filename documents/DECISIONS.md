@@ -418,8 +418,9 @@ mix の全国 bake(macOS、Node 26.15.1)は、出力と stats を書いた後、
 | `mix/etak-tallinn-1` | `etak-tallinn-3.equat` | 削除済み |
 | `mix/overture-tallinn-1`、`2` | `overture-tallinn-4.equat` | 削除済み |
 | `dorayaki/nyc-midtown-equaltiles` | `nyc-midtown-equat-2026-12-23/nyc-midtown.equat` | 削除済み |
-| `mix/bvmap-sapporo-5`、`etak-tallinn-2`、`overture-tallinn-3`、`mtk-helsinki-1`(各 2 形式) | `bvmap-sapporo-6`、`etak-tallinn-3`、`overture-tallinn-4`、`mtk-helsinki-2` と `4` | mix の地図から外れるのを待つ |
-| `mix/etak-tallinn-compare-1`、`overture-tallinn-compare-1` | `etak-tallinn-3`、`overture-tallinn-4` | mix の比較ページから外れるのを待つ |
+| `mix/bvmap-sapporo-5`、`etak-tallinn-2`、`overture-tallinn-3`、`mtk-helsinki-1`(各 2 形式) | `bvmap-sapporo-6`、`etak-tallinn-3`、`overture-tallinn-4`、`mtk-helsinki-2` と `4` | 削除済み |
+| `mix/etak-tallinn-compare-1`、`overture-tallinn-compare-1` | `etak-tallinn-3`、`overture-tallinn-4` | 削除済み |
 | stars の `equaltiles-hokkaido-face1.mltv1`、`equaltiles-syowa-face8` | **無い** | 先に A を作り、bvmapet を差し替える |
 
+- 2026-12-25 22:50 ごろ: mix の公開ページ(dwg7/mix#126)が A だけを読み、正しく描くことをブラウザで見てから、残りの 10 件(25 オブジェクト)を消した。消したキーはすべて 404、`foil4gr1/` に G は残っていない。残るのは stars の 2 件だけ。
 - stars の 2 件は `lat` の記載が無く、作られた時期から G と推定している。座標での確認はまだ。

@@ -1,10 +1,10 @@
 # equat and the EqualTiles specification
 
 This page compares equat with the [EqualTiles specification](https://github.com/kenjiyoshidahome2026-bit/equaltiles/blob/main/SPEC.md)
-("ET SPEC"), section by section, as of its commit `5a8ebc6` (2026-12-24). It says what works, what does not work yet,
+("ET SPEC"), section by section, as of its commit `e67760c` (2026-12-25). It says what works, what does not work yet,
 and how each point was checked. ET SPEC belongs to Kenji Yoshida; the rules are only named here, not copied.
 
-Checked on 2026-12-25 with equat `5e23c9f`, and updated with each fix since. Numbers such as **I1** point to the plan in
+Checked on 2026-12-25 with equat `5e23c9f` against ET SPEC `5a8ebc6`, updated with each fix since, and with the changes of ET SPEC up to `e67760c` (D32). Numbers such as **I1** point to the plan in
 [notes/interop-plan-2026-12-25.md](notes/interop-plan-2026-12-25.md) (Japanese).
 
 - **yes**: done, with a check
@@ -29,9 +29,9 @@ the geometry of vector tiles. `node scripts/check-healpy.mjs` compares the numbe
 | Key across orders | yes | TileID = UNIQ − 4; the same 1,884 tiles, both ways |
 | Norder up to 24 | yes | Same limit |
 | Authalic latitude, WGS84 and GRS80 | yes | `bake` computes it; Tahiti and Sapporo are drawn in the right place |
-| Missing `lat` means geodetic | yes | Reader and `bake-verify` |
+| `lat` is always `authalic`; other bundles are not EqualTiles | yes | `pack` and `bake` refuse another or a missing `lat`; the reader warns and `usable` is false; `addEquatBundle` throws; `check` and `bake-verify` fail. Older files can still be read and unpacked, with a warning. All 12 catalogs on Hugging Face say `authalic` (D32) |
 | Ellipsoids `MOON`, `MERCURY`, `VENUS`, `MARS` | yes | The reader knows the six names, without case (published Moon bundles write `Moon`), and gives the `body`. `bake` makes Earth bundles only |
-| Bodies and latitude types are not mixed | yes | `addEquatBundle` refuses a body other than the Earth, and a second latitude type. A program that uses the reader alone checks `usable`, `body` and `latitude` itself |
+| Bodies are not mixed | yes | `addEquatBundle` refuses a body other than the Earth. A program that uses the reader alone checks `usable` and `body` itself |
 
 ## Section 5: inside a tile
 
@@ -47,7 +47,9 @@ equat copies tiles, so a packed bundle is as good as its source. The rows below 
 | A point is in one tile | yes | By its face coordinates |
 | A building is whole, in the tile of its centroid | partly | Yes for one footprint. A building of several separate footprints is split, each to its own tile (I11) |
 | Buildings carry `ground`; layers `buildings`, `buildings3d` | no | On purpose for now: `bake` keeps the layers and properties of its source, so its output is a map, not a buildings bundle in the sense of ET SPEC (I11) |
+| Trees: a layer `trees` in a buildings bundle | copied | `bake` does not make it. `check` looks that the features are points and that `ground` has one value per point; no published bundle has trees yet, so this is tested with made-up tiles only |
 | Raster, elevation, 3D meshes | copied | `bake` does not make them |
+| Elevation as `hpxd` (HPXD.md) | copied | `check` compares the held orders, the header of each tile (version, width, gap) and its ancestor with the catalog. It does not decode heights. 17 tiles of the 5 published elevation bundles, one per held order, fit these rules, ancestors not looked at |
 
 ## Section 6: archives
 

@@ -11,7 +11,8 @@
  *   equatorial 4-7:  v_c = 0,  u_c = 0, 2, 4, 6   (lon 0, 90, 180, -90)
  *   south faces 8-11: v_c = -1, u_c = 1, 3, 5, 7
  * Face coordinates (ET SPEC 3): x = (du + dv + 1) / 2, y = (dv - du + 1) / 2, with (du, dv) relative to the centre.
- * z is sin of the authalic latitude (default, ET SPEC 2) or of the geodetic latitude (older bundles).
+ * z is sin of the authalic latitude (ET SPEC 2). "geodetic" uses the latitude as it is: for files made before that rule,
+ * and to compare with healpy, which works on a sphere. No bundle is made with it.
  */
 import { deinterleave, interleave } from "@equat/core";
 

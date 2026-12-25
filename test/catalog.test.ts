@@ -8,6 +8,7 @@ import { addEquatBundle } from "@equat/maplibre";
 import { nodeFileSource } from "../packages/reader/src/node.js";
 import { pack } from "../packages/writer/src/pack.js";
 import { unpack } from "../packages/writer/src/unpack.js";
+import { verify } from "../packages/writer/src/verify.js";
 import { writePmtilesFile } from "../packages/writer/src/pmtilesWrite.js";
 import { tileRecord } from "../packages/writer/src/tilepack.js";
 
@@ -78,6 +79,10 @@ describe("pack looks at what it is given", () => {
     await no(v, undefined, /no healpix section/);
     await no(v, { ...VECTOR, scheme: "other" }, /healpix.scheme is "other"/);
   });
+  it("refuses a catalog that is not on the authalic latitude", async () => {
+    await no({ ...v, lat: "geodetic" }, VECTOR, /lat is "geodetic", not "authalic"/);
+    await no({ ...v, lat: undefined }, VECTOR, /no lat, not "authalic"/);
+  });
   it("refuses to lose the only word on whose data it is", () => no({ ...v, attributionFile: "A.txt" }, VECTOR, /no attribution/));
   it("writes the real orders and warns", async () => {
     const r = await round(await bundle({ ...v, minOrder: 3, maxOrder: 9, attribution: "A", attributionFile: "A.txt" }, [VECTOR], 6));
@@ -93,7 +98,22 @@ describe("pack looks at what it is given", () => {
 
 describe("bundles that must not be drawn", () => {
   class Fake { constructor(public name: string, public opts: any) {} }
-  const archive = async (index: Record<string, unknown>) => (await round(await bundle({ format: "mlt", ...index }, [VECTOR], 6))).ar;
+  const file = async (index: Record<string, unknown> = {}) => {
+    const dir = await bundle({ format: "mlt", lat: "authalic", ...index }, [VECTOR], 6);
+    await pack({ inputDir: dir, output: `${dir}.equat`, internalCompression: 1 });
+    return `${dir}.equat`;
+  };
+  const load = async (f: string) => { const ar = await open(f); await ar.close(); return ar; };
+  const archive = async (index: Record<string, unknown> = {}) => load(await file(index));
+  /** An older file: `pack` no longer makes one, so the bytes of the metadata are changed (all have the same length). */
+  const older = async (text: string) => {
+    const f = await file(), b = fs.readFileSync(f), at = b.indexOf('"lat":"authalic"');
+    expect(at).toBeGreaterThan(0);
+    b.write(text, at);
+    fs.writeFileSync(f, b);
+    return f;
+  };
+  const GEODETIC = '"lat":"geodetic"', MISSING = '"old":"authalic"';
   it("the reader says what it does not know", async () => {
     const a = await archive({ kind: "future" });
     expect([a.usable, a.kind, a.body]).toEqual([false, "future", "earth"]);
@@ -101,16 +121,30 @@ describe("bundles that must not be drawn", () => {
     expect((await archive({ ellipsoid: "PLUTO" })).usable).toBe(false);
     expect((await archive({ ellipsoid: "Moon" })).body).toBe("moon");
   });
-  it("the bridge refuses them, and a second latitude type", async () => {
+  it("a file on another latitude is not EqualTiles, but its tiles can still be taken out", async () => {
+    expect(await archive()).toMatchObject({ usable: true, latitude: "authalic", warnings: [] });
+    for (const [text, re] of [[GEODETIC, /lat is "geodetic", not "authalic"/], [MISSING, /no `lat`, not "authalic"/]] as const) {
+      const f = await older(text), a = await load(f), log: string[] = [];
+      expect([a.usable, a.latitude]).toEqual([false, "geodetic"]);
+      expect(a.warnings.join()).toMatch(re);
+      expect(await unpack({ input: f, outputDir: `${f}-out`, log: (s) => log.push(s) })).toMatchObject({ tiles: 1 });
+      expect(log.join()).toMatch(re);
+      expect((await verify(f)).ok).toBe(true);
+      await expect(pack({ inputDir: `${f}-out`, output: `${f}2` })).rejects.toThrow(/not "authalic"/);
+      expect(fs.existsSync(`${f}2`)).toBe(false);
+    }
+  });
+  it("the bridge refuses them", async () => {
     const added: unknown[] = [], p = { add: (a: unknown) => added.push(a) };
-    const add = async (index: Record<string, unknown>) => { const a = await archive(index); return () => addEquatBundle(p, Fake, "b", a); };
+    const put = (a: Awaited<ReturnType<typeof load>>) => () => addEquatBundle(p, Fake, "b", a);
+    const add = async (index: Record<string, unknown>) => put(await archive(index));
     expect(await add({ kind: "future" })).toThrow(/unknown kind/);
-    expect(await add({ lat: "geocentric" })).toThrow(/unknown latitude/);
+    expect(put(await load(await older(GEODETIC)))).toThrow(/not an EqualTiles bundle/);
+    expect(put(await load(await older(MISSING)))).toThrow(/not an EqualTiles bundle/);
     expect(await add({ ellipsoid: "MARS" })).toThrow(/another body/);
     expect(added).toHaveLength(0);
-    (await add({ lat: "authalic", ellipsoid: "GRS80" }))();
-    (await add({ lat: "authalic", ellipsoid: "WGS84" }))();
-    expect(await add({})).toThrow(/geodetic latitude/);
+    (await add({ ellipsoid: "GRS80" }))();
+    (await add({ ellipsoid: "WGS84" }))();
     expect(added).toHaveLength(2);
   });
 });

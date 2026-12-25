@@ -35,7 +35,7 @@ export async function makeSyntheticBundle(dir: string, opts: { faces: number[]; 
     total += n;
   }
   await fs.rm(tmp, { recursive: true });
-  await fs.writeFile(path.join(dir, "index.json"), JSON.stringify({
+  await fs.writeFile(path.join(dir, "index.json"), JSON.stringify({ lat: "authalic",
     made: "2026-12-20T00:00:00.000Z", source: "synthetic", attribution: "synthetic (CC0)", layers: ["x"], format: "mvt",
     minOrder: opts.order, maxOrder: opts.order, extent: 4096,
     faces: opts.faces.map((f) => ({ face: f, file: `face${f}.pmtiles` }))

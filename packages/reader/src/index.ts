@@ -23,7 +23,8 @@ export interface EqualTilesIndex {
   [key: string]: unknown;
 }
 
-export const KNOWN_LAT = new Set(["geodetic", "authalic"]);
+/** The latitude of every EqualTiles bundle (ET SPEC 2). Tiles on the geodetic latitude, made before 2026-12-08, are not EqualTiles. */
+export const LATITUDE = "authalic";
 /** Ellipsoids of ET SPEC section 2 and their body. Names are compared without case: published Moon bundles write "Moon". */
 const BODY: Record<string, string> = { WGS84: "earth", GRS80: "earth", MOON: "moon", MERCURY: "mercury", VENUS: "venus", MARS: "mars" };
 /** Values of `kind` in ET SPEC section 7. A missing `kind` is a vector bundle. */
@@ -76,8 +77,8 @@ export class EquatArchive {
   private checkMetadata(m: Record<string, any>): void {
     if (!m.equaltiles) this.warnings.push("metadata has no `equaltiles` section");
     else if (m.equaltiles.tileY !== "up") this.warnings.push(`unknown tileY convention: ${m.equaltiles.tileY}`);
-    if (m.lat !== undefined && !KNOWN_LAT.has(m.lat)) {
-      this.warnings.push(`unknown latitude type "${m.lat}": tiles may be placed wrongly (geodetic and authalic differ by up to 0.128 degrees)`);
+    if (m.lat !== LATITUDE) {
+      this.warnings.push(`${m.lat === undefined ? "no `lat`" : `lat is "${m.lat}"`}, not "authalic": this is not an EqualTiles bundle, and its tiles are up to 0.128 degrees off`);
     }
     if (!this.body) this.warnings.push(`unknown ellipsoid "${m.ellipsoid}"`);
     if (m.kind !== undefined && !KNOWN_KIND.has(m.kind)) this.warnings.push(`unknown kind "${m.kind}": skip this bundle, do not guess what its tiles are`);
@@ -88,7 +89,7 @@ export class EquatArchive {
     await (this.source as { close?: () => Promise<void> }).close?.();
   }
 
-  /** "geodetic" when the file does not say (SPEC section 7). */
+  /** "authalic" for an EqualTiles bundle. Older files that do not say are "geodetic". */
   get latitude(): string {
     return this.metadata?.lat ?? "geodetic";
   }
@@ -103,9 +104,9 @@ export class EquatArchive {
     return bodyOf(this.metadata?.ellipsoid);
   }
 
-  /** False when `kind`, `lat` or `ellipsoid` has a value this reader does not know: the tiles must not be drawn. */
+  /** False when `lat` is not "authalic", or `kind` or `ellipsoid` has a value this reader does not know: the tiles must not be drawn. */
   get usable(): boolean {
-    return this.body !== undefined && KNOWN_LAT.has(this.latitude) && (this.kind === "vector" || KNOWN_KIND.has(this.kind));
+    return this.body !== undefined && this.latitude === LATITUDE && (this.kind === "vector" || KNOWN_KIND.has(this.kind));
   }
 
   private async bytes(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {

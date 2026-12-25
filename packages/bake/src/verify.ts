@@ -8,7 +8,7 @@
  */
 import fs from "node:fs/promises";
 import { decodeTile } from "@maplibre/mlt";
-import { open } from "@equat/reader";
+import { open, LATITUDE } from "@equat/reader";
 import { tileIdToFaceIxIy } from "@equat/core";
 import { Healpix, cellBlocksInBbox, cellsInBbox, type BBox } from "./healpix.js";
 import { MAX_TILE_BYTES } from "./bake.js";
@@ -24,10 +24,11 @@ export async function verifyBake(file: string, opt: { bboxes?: BBox[]; allowEmpt
     const h = ar.header;
     const meta: any = await ar.getMetadata();
     check("header", h.tileType === 6 && h.minOrder <= h.maxOrder, `tileType=${h.tileType} orders ${h.minOrder}..${h.maxOrder} tiles=${h.numAddressedTiles} faceMask=${h.faceMask.toString(2)}`);
-    // missing lat means geodetic; any other unknown value would place the cells wrongly
+    // An older file on the geodetic latitude fails, but its cells are still looked at, on its own grid
+    check("latitude", meta.lat === LATITUDE, `${meta.lat ?? "missing"}${meta.lat === LATITUDE ? "" : ', not "authalic": not an EqualTiles bundle'}`);
     let hp: Healpix;
     try { hp = new Healpix(meta.lat ?? "geodetic", meta.ellipsoid ?? "WGS84"); } catch (e) {
-      check("latitude", false, (e as Error).message);
+      check("grid", false, (e as Error).message);
       lines.push(`${failures} check(s) FAILED`);
       return { ok: false, lines };
     }

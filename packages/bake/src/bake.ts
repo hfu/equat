@@ -16,7 +16,7 @@ import { gzipSync } from "node:zlib";
 import { Compression, TileType } from "pmtiles";
 import { MAX_ORDER, faceIxIyToTileId } from "@equat/core";
 import { ExternalSorter, BufWriter, getU64, tileRecord, TILE_REC, writeEquat, sha256 } from "@equat/writer";
-import { Healpix, cellBlocksInBbox, cellsInBbox, type BBox, type Ellipsoid, type LatitudeType } from "./healpix.js";
+import { Healpix, cellBlocksInBbox, cellsInBbox, type BBox, type Ellipsoid } from "./healpix.js";
 import { area2, clipLineToBox, clipRingToBox, orientRings, prepRing, dedupePts, type Pt } from "./geom.js";
 import { countSeamEdges, newStitchStats, stitchLines, stitchPolygons, type StitchStats } from "./stitch.js";
 import { canonFeatures, canonPolygon, canonProps } from "./canon.js";
@@ -49,7 +49,8 @@ export interface BakeOptions {
   chunkBytes?: number;
   /** extent of the output tiles. Default 4096 */
   extent?: number;
-  lat?: LatitudeType;
+  /** always authalic (ET SPEC 2); anything else is an error */
+  lat?: "authalic";
   ellipsoid?: Ellipsoid;
   concurrency?: number;
   cacheDir?: string;
@@ -107,7 +108,8 @@ export async function bake(o: BakeOptions): Promise<any> {
   const log = o.log ?? (() => {});
   const extent = o.extent ?? 4096;
   const zOff = o.zOffset ?? 2;
-  const hp = new Healpix(o.lat ?? "authalic", o.ellipsoid ?? "WGS84");
+  if (o.lat !== undefined && o.lat !== "authalic") throw new Error(`lat "${o.lat}" is not EqualTiles: every bundle is on the authalic latitude (ET SPEC 2)`);
+  const hp = new Healpix("authalic", o.ellipsoid ?? "WGS84");
   const wholeLayers = new Set(o.wholeLayers ?? ["BldA", "building", "buildings"]);
   const orders = [...new Set(o.orders)].sort((a, b) => a - b);
   if (!orders.length || orders.some((x) => !Number.isInteger(x) || x < 0 || x > MAX_ORDER)) throw new Error("bad orders");

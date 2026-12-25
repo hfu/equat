@@ -388,3 +388,17 @@ mix の全国 bake(macOS、Node 26.15.1)は、出力と stats を書いた後、
 - 直す前の版で終わらないときは、`stats -> ...` の行の後ならプロセスを止めてよい。出力は書き終わり、一時ファイルも消えている。
 
 所要時間が 4 時間 27 分から 7 時間 25 分になった件は、コードの差ではないと見ている。同じ引数の札幌では旧版と新版の時間が同じで(3 回ずつ)、全国ではコードを変えていない読み込みも約 1.7 倍だった。1 回目は夜、2 回目は昼で、`nice` 付き。
+
+## D32 EqualTiles SPEC `e67760c` への追従(2026-12-25、hfu の承認)
+
+- **緯度**: `lat` は常に `authalic` になり、`geodetic` や `lat` の無い束は EqualTiles ではないとされた。
+  - 作る側(`pack`、`bake`)はエラーにする。`bake` の `--lat` は `authalic` だけを受け取る。
+  - 読む側は警告し、`usable` を false にする。`addEquatBundle` は例外を出す。`check` と `bake-verify` は不合格にする。
+  - 以前に作った `geodetic` の `.equat` は、`show`・`verify`・`unpack` で中身を確かめて取り出せる(警告つき)。データを失わせないため。`unpack` した束をもう一度 `pack` することはできない。
+  - `lat` が無い古いファイルの `latitude` は、これまでどおり `geodetic` と答える(当時の意味のまま)。
+  - 緯度の種類が 2 つある場合の検査は、起こり得なくなったので外した。
+  - `Healpix` クラスの `geodetic` は残す。古いファイルの検査と、球面で計算する healpy との照合に使う。
+- **影響**: Hugging Face の 12 束のカタログはすべて `authalic`。Source Cooperative の札幌の `geodetic` 版(`geodetic-2026-12-20.equat`)は、デモでは開けなくなる(`?file=` で指定しても描かない)。ファイルを消すかどうかは hfu の判断。
+- **`hpxd`**: 標高タイルの形式が HPXD.md で定まった。タイルはそのまま写すので `pack`・`unpack` の変更は不要。`check` に、持つ order、タイルの先頭(版・幅・`gap`)、祖先タイルの有無の検査を足した。標高の値は復号しない。
+- **`trees`**: 建物の束に入る点の層。`bake` は作らない(D26 と同じ考え方)。`check` は、点であることと `ground` の値の数を見る。
+- EqualTiles の新しいビューアは、`index.json` の無い束(Sentinel-2)で `index-face0.json` のような面ごとのカタログを読む。SPEC には書かれていないので、equat は対応しない。

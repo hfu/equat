@@ -11,6 +11,7 @@ Not a separate standard. Do not write it as one. Do not criticize other projects
 ## Rules that matter most
 - The spec is the source of truth: change `documents/SPEC.md` first, then the code. If it disagrees with the EqualTiles SPEC, the EqualTiles SPEC wins; write it in DECISIONS.
 - When you change how a rule of the EqualTiles SPEC is met, or follow a newer commit of it, update INTEROP.md in the same PR.
+- Every new bundle must pass `equat check` before it is published, whatever tool made it. Make new bundles with cosmotiler where possible, else with `equat bake` (D33).
 - Work on a branch and open a PR. Agents review and merge, their own PRs too (D19): read the diff again, run the tests, write on the PR what was and was not checked, and check `main` and the site after. PRs from other people need hfu. So do publishing, replacing or deleting data, force pushes and changes of settings or permissions. Commit author email: `18297+hfu@users.noreply.github.com` (never the form without the number).
 - Outside this repository (other repositories, social media, mail, npm, uploads of data): only what hfu named and confirmed. Never touch login or credentials.
   Drafts go to `documents/notes/`.

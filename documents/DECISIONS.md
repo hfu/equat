@@ -404,3 +404,22 @@ mix の全国 bake(macOS、Node 26.15.1)は、出力と stats を書いた後、
 - **`hpxd`**: 標高タイルの形式が HPXD.md で定まった。タイルはそのまま写すので `pack`・`unpack` の変更は不要。`check` に、持つ order、タイルの先頭(版・幅・`gap`)、祖先タイルの有無の検査を足した。標高の値は復号しない。
 - **`trees`**: 建物の束に入る点の層。`bake` は作らない(D26 と同じ考え方)。`check` は、点であることと `ground` の値の数を見る。
 - EqualTiles の新しいビューアは、`index.json` の無い束(Sentinel-2)で `index-face0.json` のような面ごとのカタログを読む。SPEC には書かれていないので、equat は対応しない。
+
+## D33 G(geodetic)の束を無くす順序と、新しい生産の方針(2026-12-25、hfu の決定)
+
+- G の束は `.equat` も 12 ファイル形式も無くす。順序は、(1) 代わりの A を中身で確かめ、無ければ作る、(2) `equat check` に合格、(3) hfu の確認を得て公開、(4) 読み元を A に差し替える、(5) 公開サイトで成功を見る、(6) 写しを取って G を消す。
+- 新しい生産は、なるべく cosmotiler を使い、難しければ `equat bake` を使う。**どちらでも、公開前に `equat check` の合格を必須とする。** `equat check` は equat のアイデンティティを担保する機能と位置づける。
+  - cosmotiler の README(2026-12-25)では、ベクタの入力は OSM と GeoJSON。既にある Web Mercator のベクタタイルからは `equat bake` を使う。
+- 状況(Source Cooperative `foil4gr1/` の 18 件。写しは hfu の Mac にあり、照合済み):
+
+| G の束 | 代わりの A | 状況 |
+|---|---|---|
+| `mix/bvmap-sapporo-1`〜`4` | `bvmap-sapporo-6.equat` | 削除済み |
+| `mix/etak-tallinn-1` | `etak-tallinn-3.equat` | 削除済み |
+| `mix/overture-tallinn-1`、`2` | `overture-tallinn-4.equat` | 削除済み |
+| `dorayaki/nyc-midtown-equaltiles` | `nyc-midtown-equat-2026-12-23/nyc-midtown.equat` | 削除済み |
+| `mix/bvmap-sapporo-5`、`etak-tallinn-2`、`overture-tallinn-3`、`mtk-helsinki-1`(各 2 形式) | `bvmap-sapporo-6`、`etak-tallinn-3`、`overture-tallinn-4`、`mtk-helsinki-2` と `4` | mix の地図から外れるのを待つ |
+| `mix/etak-tallinn-compare-1`、`overture-tallinn-compare-1` | `etak-tallinn-3`、`overture-tallinn-4` | mix の比較ページから外れるのを待つ |
+| stars の `equaltiles-hokkaido-face1.mltv1`、`equaltiles-syowa-face8` | **無い** | 先に A を作り、bvmapet を差し替える |
+
+- stars の 2 件は `lat` の記載が無く、作られた時期から G と推定している。座標での確認はまだ。

@@ -2,6 +2,7 @@
  * Where the Web Mercator source tiles come from: a PMTiles file or URL, or a z/x/y URL template.
  * `get` returns the decompressed tile, or null when the tile is missing or empty.
  */
+import { closeSync, openSync, readSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -54,22 +55,28 @@ export async function openSource(spec: string, format?: SourceFormat): Promise<T
   let close = async () => {};
   if (/^https?:\/\//.test(spec)) src = new FetchSource(spec);
   else {
-    const fh = await fs.open(path.resolve(spec), "r");
+    // Read without the thread pool, here and in bake.ts: a country has millions of tiles, and on macOS the threads of the
+    // pool can stop waking up after some millions of waits (libuv issue 5280). bake has nothing else to do meanwhile.
+    const fd = openSync(path.resolve(spec), "r");
     src = {
       getKey: () => spec,
       async getBytes(offset: number, length: number) {
         const buf = new Uint8Array(length);
-        const { bytesRead } = await fh.read(buf, 0, length, offset);
+        const bytesRead = readSync(fd, buf, 0, length, offset);
         return { data: buf.buffer.slice(0, bytesRead) as ArrayBuffer };
       }
     };
-    close = () => fh.close();
+    close = async () => closeSync(fd);
   }
-  const pm = new PMTiles(src);
+  const pm = new PMTiles(src, undefined, async (buf, compression) => {
+    if (compression === Compression.None || compression === Compression.Unknown) return buf;
+    if (compression !== Compression.Gzip) throw new Error(`${spec}: compression ${compression} is not supported`);
+    const b = gunzipSync(new Uint8Array(buf));
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+  });
   const h = await pm.getHeader();
   const fmt: SourceFormat | undefined = h.tileType === TileType.Mvt ? "mvt" : h.tileType === TileType.Mlt ? "mlt" : undefined;
   if (!fmt && !format) throw new Error(`${spec}: tile type ${h.tileType} is not MVT or MLT; pass --source-format`);
-  void Compression;
   return {
     format: format ?? fmt, describe: spec, minZoom: h.minZoom, maxZoom: h.maxZoom,
     async get(z, x, y) {

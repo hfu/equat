@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
+import { deflateRawSync, gzipSync } from "node:zlib";
 import { checkBundle } from "../packages/bake/src/check.js";
 import { encodeCell, type OutLayer } from "../packages/bake/src/encode.js";
 import { writePmtilesFile } from "../packages/writer/src/pmtilesWrite.js";
@@ -31,25 +31,29 @@ describe("equat check", () => {
       return failed(dir);
     };
     expect(await withIndex({ lat: "geocentric", ellipsoid: "PLUTO", format: "mvt", extent: 512, maxOrder: 13, tiles: 5 })).toEqual(["latitude", "ellipsoid", "extent", "format", "orders", "tiles"]);
+    expect(await withIndex({ lat: undefined })).toEqual(["latitude"]);
+    expect(await withIndex({ lat: "geodetic" })).toEqual(["latitude"]);
     expect(await withIndex({ kind: "future" })).toEqual(["kind", "extent"]);
     expect(await withIndex({ kind: "surfels", extent: undefined })).toEqual([]);
     expect(await withIndex({ faces: [{ face: 10 }] })).toEqual(["faces"]);
   });
 
-  // two tiles next to each other (order 1) with one polygon over their common edge
-  const pair = async (left: [number, number][], right: [number, number][], section: object = {}) => {
+  const write = async (tiles: { z: number; x: number; y: number; t: Uint8Array }[], index: object, section: object, tileType: number, tileCompression: number) => {
     const dir = path.join(tmp, `t${n++}`), orderFile = path.join(tmp, "order.bin");
     fs.mkdirSync(dir);
-    const tiles = [left, right].map((p) => gzipSync(encodeCell([{ name: "water", extent: 4096, features: [{ type: "polygon", parts: [p], props: { k: 1 } }] }] as OutLayer[])));
-    const recs = tiles.map((t, i) => ({ id: zxyToTileId(1, i, 0), i, t })).sort((a, b) => a.id - b.id);
+    const recs = tiles.map(({ z, x, y, t }, i) => ({ id: zxyToTileId(z, x, y), i, t })).sort((a, b) => a.id - b.id);
     fs.writeFileSync(orderFile, Buffer.concat(recs.map((r) => Buffer.from(tileRecord(r.id, r.i, 0, r.t.length)))));
     await writePmtilesFile({
-      output: path.join(dir, "face0.pmtiles"), orderFile, count: 2, dir, memory: 1 << 20, read: async (src: number) => tiles[src]!, dedupe: "none",
-      metadata: { healpix: { scheme: "healpix-face", face: 0, z: "Norder", x: "ix", y: "iy", extent: 4096, tileY: "up", ...section } }, tileType: 6, tileCompression: 2, minZoom: 1, maxZoom: 1, bounds: [0, 0, 90, 90], center: [1, 45, 45]
+      output: path.join(dir, "face0.pmtiles"), orderFile, count: tiles.length, dir, memory: 1 << 20, read: async (src: number) => tiles[src]!.t, dedupe: "none",
+      metadata: { healpix: { scheme: "healpix-face", face: 0, z: "Norder", x: "ix", y: "iy", ...section } }, tileType, tileCompression, minZoom: 0, maxZoom: 3, bounds: [0, 0, 90, 90], center: [1, 45, 45]
     });
-    fs.writeFileSync(path.join(dir, "index.json"), JSON.stringify({ format: "mlt", lat: "authalic", attribution: "A", faces: [{ face: 0, file: "face0.pmtiles" }] }));
+    fs.writeFileSync(path.join(dir, "index.json"), JSON.stringify({ lat: "authalic", attribution: "A", ...index, faces: [{ face: 0, file: "face0.pmtiles" }] }));
     return failed(dir);
   };
+  const layer = (name: string, type: string, parts: [number, number][][], props: object) => gzipSync(encodeCell([{ name, extent: 4096, features: [{ type, parts, props }] }] as OutLayer[]));
+  // two tiles next to each other (order 1) with one polygon over their common edge
+  const pair = (left: [number, number][], right: [number, number][], section: object = {}) =>
+    write([left, right].map((p, x) => ({ z: 1, x, y: 0, t: layer("water", "polygon", [p], { k: 1 }) })), { format: "mlt" }, { extent: 4096, tileY: "up", ...section }, 6, 2);
   const L: [number, number][] = [[3000, 1000], [4096, 1000], [4096, 2000], [3000, 2000]], R: [number, number][] = [[0, 1000], [900, 1000], [900, 2000], [0, 2000]];
   it("finds what is wrong in the tiles", async () => {
     expect(await pair(L, R)).toEqual([]);
@@ -57,5 +61,25 @@ describe("equat check", () => {
     expect(await pair(L, [[0, 1000], [5000, 1000], [900, 2000], [0, 2000]])).toEqual(["range"]);
     expect(await pair(L, R, { tileY: "down" })).toEqual(["healpix"]);
     expect(await pair([...L].reverse(), R)).toContain("winding");
+  });
+
+  it("looks at the trees of a buildings bundle", async () => {
+    const trees = (ground: string) => write([{ z: 1, x: 0, y: 0, t: layer("trees", "point", [[[10, 20], [30, 40], [50, 60]]], { kind: 1, h: 7.5, d: 3, ground }) }], { format: "mlt", layers: ["buildings", "trees"] }, { extent: 4096, tileY: "up" }, 6, 2);
+    expect(await trees("12.5,,13")).toEqual([]);
+    expect(await trees("12.5,13")).toEqual(["trees"]);
+  });
+
+  it("looks at the headers and ancestors of hpxd elevation tiles", async () => {
+    const dem = (tiles: [number, number, number, number[]?][], index: object = {}) => write(
+      // version, flags, tol, width (16 bit), height step, gap, then one residual
+      tiles.map(([z, x, y, head = [4, 0, 0, 0, 2, 0, 2]]) => ({ z, x, y, t: deflateRawSync(Uint8Array.from([72, 68, ...head, 0])) })),
+      { kind: "raster-dem", format: "hpxd", encoding: "hpxd-v4", width: 512, minOrder: 0, maxOrder: 3, rootOrder: 1, orderStep: 2, ...index }, { kind: "raster-dem", encoding: "hpxd-v4", width: 512 }, 0, 1);
+    expect(await dem([[0, 0, 0], [1, 1, 0], [3, 5, 2]])).toEqual([]);
+    expect(await dem([[0, 0, 0], [1, 1, 0], [3, 1, 2]])).toEqual(["hpxd-ancestors"]);
+    expect(await dem([[0, 0, 0], [1, 1, 0], [3, 5, 2, [4, 0, 0, 0, 1, 0, 2]]])).toEqual(["hpxd-tiles"]);
+    expect(await dem([[0, 0, 0], [1, 1, 0], [3, 5, 2, [9, 0, 0, 0, 2, 0, 2]]])).toEqual(["hpxd-tiles"]);
+    expect(await dem([[0, 0, 0], [1, 1, 0], [3, 5, 2, [4, 0, 0, 0, 2, 0, 9]]])).toEqual(["hpxd-tiles"]);
+    expect(await dem([[0, 0, 0], [1, 1, 0], [2, 2, 1], [3, 5, 2]])).toContain("hpxd-orders");
+    expect(await dem([[0, 0, 0], [1, 1, 0], [3, 5, 2]], { encoding: "hpxd" })).toEqual(["hpxd-catalog"]);
   });
 });

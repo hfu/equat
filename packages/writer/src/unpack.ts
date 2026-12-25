@@ -28,6 +28,7 @@ export async function unpack(opts: UnpackOptions): Promise<{ faces: number[]; ti
   const log = opts.log ?? (() => {});
   const memory = Math.max(1 << 20, Math.floor((opts.memory ?? 64 << 20) / 12));
   const ar = await open(opts.input);
+  for (const w of ar.warnings) log(`warning: ${w}`);
   const h = ar.header;
   const meta = ar.getMetadata();
   const eq = meta.equaltiles ?? {};

@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { Compression, TileType } from "pmtiles";
 import { HEADER_LENGTH, ROOT_AREA, faceIxIyToTileId, tileIdToFaceIxIy, writeHeader, MAX_ORDER } from "@equat/core";
+import { LATITUDE } from "@equat/reader";
 import { ArchivePool, checkTile, listBundle } from "./bundle.js";
 import { ExternalSorter, BufWriter, getU64 } from "./extsort.js";
 import { TILE_REC, assemble, packTiles, tileRecord } from "./tilepack.js";
@@ -85,6 +86,8 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
   const { index, archives } = bundle;
   for (const w of bundle.warnings) log(w);
   if (!archives.length) throw new Error(`no face{f}.pmtiles in ${opts.inputDir}`);
+  // ET SPEC 2 and 7: tiles on another latitude are on another grid
+  if (index.lat !== LATITUDE) throw new Error(`index.json: ${index.lat === undefined ? "no lat" : `lat is ${JSON.stringify(index.lat)}`}, not "authalic": this is not an EqualTiles bundle`);
   const files = new ArchivePool(archives.map((a) => a.path), opts.maxOpenFiles ?? 64);
   const tmp = await fs.mkdtemp(path.join(opts.tmpDir ?? path.dirname(path.resolve(opts.output)), ".equat-tmp-"));
   try {

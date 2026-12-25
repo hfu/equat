@@ -4,8 +4,9 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { inflateRawSync } from "node:zlib";
 import { PMTiles, type Source } from "pmtiles";
-import { open, bodyOf, KNOWN_KIND, KNOWN_LAT } from "@equat/reader";
+import { open, bodyOf, KNOWN_KIND, LATITUDE } from "@equat/reader";
 import { PmtilesFile, checkTile, listBundle } from "@equat/writer";
 import { decodeSourceTile } from "./decode.js";
 
@@ -90,16 +91,18 @@ async function openDir(dir: string): Promise<Opened> {
 type Side = "E" | "W" | "N" | "S";
 /** What one tile says about its edges, by layer and kind: every point on a side, and the points where something was cut. */
 interface Edges { on: Map<string, Set<number>>; cuts: [string, Side, number][] }
-interface Look { edges: Edges; layers: string[]; polygons: number; clockwise: number; outside: number; badExtent: string[] }
+interface Look { edges: Edges; layers: string[]; badTrees: number; polygons: number; clockwise: number; outside: number; badExtent: string[] }
 
 function look(bytes: Uint8Array, format: "mvt" | "mlt", whole: Set<string>): Look {
-  const r: Look = { edges: { on: new Map(), cuts: [] }, layers: [], polygons: 0, clockwise: 0, outside: 0, badExtent: [] };
+  const r: Look = { edges: { on: new Map(), cuts: [] }, layers: [], badTrees: 0, polygons: 0, clockwise: 0, outside: 0, badExtent: [] };
   for (const l of decodeSourceTile(bytes, format)) {
     r.layers.push(l.name);
     const E = l.extent, want = l.name === "buildings3d" ? 16384 : 4096;
     if (E !== want) r.badExtent.push(`${l.name} ${E}`);
     for (const f of l.features) {
       const closed = f.kind === "polygon";
+      // section 5: points, and one ground height for each of them when there is `ground`
+      if (l.name === "trees" && (f.kind !== "point" || (f.props.ground !== undefined && String(f.props.ground).split(",").length !== f.parts.flat().length))) r.badTrees++;
       if (closed && l.name !== "buildings3d") {
         r.polygons++;
         const p = f.parts[0]!;
@@ -122,6 +125,15 @@ function look(bytes: Uint8Array, format: "mvt" | "mlt", whole: Set<string>): Loo
   return r;
 }
 
+/** First bytes of an hpxd tile (HPXD.md of ET SPEC, 2 and 3). Undefined when it is not one. */
+export function hpxdHeader(stored: Uint8Array): { version: number; width: number; gap: number } | undefined {
+  let b = stored;
+  if (b[0] !== 72 || b[1] !== 68) { try { b = inflateRawSync(stored); } catch { return undefined; } }
+  const version = b[2]!;
+  if (b.length < 9 || b[0] !== 72 || b[1] !== 68 || version < 1 || version > 4) return undefined;
+  return { version, width: b[5]! | (b[6]! << 8), gap: version < 3 ? 1 : b[8]! };
+}
+
 export async function checkBundle(input: string, opt: CheckOptions = {}): Promise<CheckResult> {
   const lines: string[] = [];
   let failures = 0;
@@ -134,7 +146,7 @@ export async function checkBundle(input: string, opt: CheckOptions = {}): Promis
     // section 7
     const kindOk = ix.kind === undefined || KNOWN_KIND.has(ix.kind);
     check("kind", kindOk, `${ix.kind ?? "missing (vector tiles)"}`);
-    check("latitude", ix.lat === undefined || KNOWN_LAT.has(ix.lat), `${ix.lat ?? "missing (geodetic)"}`);
+    check("latitude", ix.lat === LATITUDE, `${ix.lat ?? "missing"}${ix.lat === LATITUDE ? "" : ', not "authalic": not an EqualTiles bundle'}`);
     const body = bodyOf(ix.ellipsoid);
     check("ellipsoid", !!body, `${ix.ellipsoid ?? "missing (WGS84)"}${body ? `, body ${body}` : ""}`);
     if (body && ix.ellipsoid !== undefined && ix.ellipsoid !== String(ix.ellipsoid).toUpperCase()) note("ellipsoid", `ET SPEC writes "${String(ix.ellipsoid).toUpperCase()}"`);
@@ -158,12 +170,38 @@ export async function checkBundle(input: string, opt: CheckOptions = {}): Promis
 
     // tiles against the catalog
     let tiles = 0, lo = 99, hi = -1;
-    const perFace = new Map<number, number>();
-    for await (const c of b.cells()) { tiles++; lo = Math.min(lo, c.order); hi = Math.max(hi, c.order); perFace.set(c.face, (perFace.get(c.face) ?? 0) + 1); }
+    const perFace = new Map<number, number>(), has = new Set<number>();
+    for await (const c of b.cells()) { tiles++; has.add(c.order); lo = Math.min(lo, c.order); hi = Math.max(hi, c.order); perFace.set(c.face, (perFace.get(c.face) ?? 0) + 1); }
     check("orders", (ix.minOrder === undefined || ix.minOrder === lo) && (ix.maxOrder === undefined || ix.maxOrder === hi), `tiles ${lo}..${hi}, catalog ${ix.minOrder}..${ix.maxOrder}`);
     check("tiles", ix.tiles === undefined || ix.tiles === tiles, `${tiles}, catalog ${ix.tiles ?? "does not say"}`);
     const listed = (ix.faces ?? []) as any[], faces = [...perFace.keys()].sort((x, y) => x - y);
     check("faces", listed.every((f) => f.file === `face${f.face}.pmtiles`) && (ix.parts ? listed.every((f) => perFace.has(f.face)) : listed.map((f) => f.face).sort((x, y) => x - y).join() === faces.join()), `tiles on ${faces.join(",")}, catalog ${listed.map((f) => f.face).join(",")}`);
+
+    // HPXD.md
+    if (ix.kind === "raster-dem" && ix.format === "hpxd") {
+      const root = ix.rootOrder ?? ix.minOrder ?? lo, step = ix.orderStep ?? 1;
+      check("hpxd-catalog", /^hpxd-v[1-4]$/.test(ix.encoding) && Number.isInteger(ix.width), `encoding ${ix.encoding ?? "missing"}, width ${ix.width ?? "missing"}`);
+      const odd = [...has].filter((o) => o > root && (o - root) % step);
+      check("hpxd-orders", !odd.length, `tiles at orders ${[...has].sort((x, y) => x - y).join(",")}, rootOrder ${root}, orderStep ${step}${odd.length ? `: ${odd.join(",")} should not be held` : ""}`);
+      const every = Math.max(1, Math.ceil(tiles / (opt.maxTiles ?? 2000)));
+      let n = 0, seen = 0, unread = 0, wrong = 0, orphans = 0;
+      const versions = new Set<number>();
+      for await (const c of b.cells()) {
+        if (n++ % every) continue;
+        seen++;
+        const t = await b.get(c), d = t && hpxdHeader(t);
+        if (!d) { unread++; continue; }
+        versions.add(d.version);
+        if (d.width !== ix.width) wrong++;
+        if (c.order <= root) continue;
+        if (d.gap !== step) { wrong++; continue; }
+        const up = 2 ** d.gap;
+        if (!(await b.get({ face: c.face, order: c.order - d.gap, ix: Math.floor(c.ix / up), iy: Math.floor(c.iy / up) }))) orphans++;
+      }
+      lines.push(`     looked into ${seen} of ${tiles} tiles, hpxd versions ${[...versions].sort().join(",")}; heights are not decoded`);
+      check("hpxd-tiles", !unread && !wrong, `${unread} have no hpxd header, ${wrong} have another width or gap than the catalog`);
+      check("hpxd-ancestors", !orphans, `${orphans} tiles have no ancestor to be decoded from`);
+    }
 
     // section 5
     if (geometry) {
@@ -180,14 +218,14 @@ export async function checkBundle(input: string, opt: CheckOptions = {}): Promis
         }
         return p;
       };
-      let n = 0, seen = 0, undecodable = 0, polygons = 0, clockwise = 0, outside = 0, cuts = 0, near = 0, alone = 0;
+      let n = 0, seen = 0, undecodable = 0, polygons = 0, clockwise = 0, outside = 0, badTrees = 0, cuts = 0, near = 0, alone = 0;
       const layers = new Set<string>(), extents = new Set<string>();
       for await (const c of b.cells()) {
         if (n++ % every) continue;
         const t = await at(c);
         seen++;
         if (!t || t === "bad") { undecodable++; continue; }
-        polygons += t.polygons; clockwise += t.clockwise; outside += t.outside;
+        polygons += t.polygons; clockwise += t.clockwise; outside += t.outside; badTrees += t.badTrees;
         for (const l of t.layers) layers.add(l);
         for (const e of t.badExtent) extents.add(e);
         const size = 2 ** c.order;
@@ -207,6 +245,7 @@ export async function checkBundle(input: string, opt: CheckOptions = {}): Promis
       lines.push(`     looked into ${seen} of ${tiles} tiles, layers ${[...layers].sort().join(",")}`);
       check("decode", !undecodable, `${undecodable} tiles cannot be decoded`);
       check("layer-extent", !extents.size, extents.size ? [...extents].join(", ") : "4096 (buildings3d 16384)");
+      if (layers.has("trees")) check("trees", !badTrees, `${badTrees} features are not points, or \`ground\` does not have one value per point`);
       check("winding", !clockwise, `${clockwise} of ${polygons} polygons have a clockwise outer ring`);
       check("range", !outside, `${outside} points outside the tile, without ${[...whole].join(",")}`);
       const off = near + alone;

@@ -7,7 +7,7 @@ This text is released under CC0-1.0.
 
 equat packs the tiles of one EqualTiles bundle into **one file** (extension `.equat`).
 The file layout follows PMTiles v3 (Protomaps). Tile coordinates and tile contents follow the
-EqualTiles specification (called "ET SPEC" below; section numbers refer to its 0.1 draft, as of commit `5a8ebc6`, 2026-12-24).
+EqualTiles specification (called "ET SPEC" below; section numbers refer to its 0.1 draft, as of commit `e67760c`, 2026-12-25).
 This document does not change what is inside a tile. Where the two disagree, ET SPEC is right.
 
 [INTEROP.md](INTEROP.md) lists every rule of ET SPEC, where it is met here, and what the code of this repository
@@ -160,7 +160,8 @@ What a reader must know before it uses a tile:
 | `format` | `mvt` for vector tiles | The tile format |
 | `encoding`, `width` | | Elevation, images and other payloads |
 | `extent` | 4096 | **Vector tiles only** (MVT and MLT geometry). A raster, elevation or surfel bundle has no `extent`, and a writer must not add one |
-| `lat`, `ellipsoid` | `geodetic`, `WGS84` | The grid (below) |
+| `lat` | not an EqualTiles bundle | The grid (below) |
+| `ellipsoid` | `WGS84` | The grid (below) |
 | `zUnit` | 0.01 | Metres per unit of z in 3D meshes |
 | `replaces`, `covers` | | How the bundle sits on top of another one |
 
@@ -176,17 +177,16 @@ bundle has the format `mlt` too, and the published `hpxd` elevation bundles have
 
 These keys have the names and values of ET SPEC sections 2 and 7. They are not in the header.
 
-- `lat`: `"authalic"` or `"geodetic"`. If the key is missing, the file is read as **geodetic**.
+- `lat`: always `"authalic"`. A file without the key, or with another value, does not hold an EqualTiles bundle.
 - `ellipsoid`: `"WGS84"`, `"GRS80"`, `"MOON"`, `"MERCURY"`, `"VENUS"` or `"MARS"`. If missing, WGS84.
   The Moon bundles published in December 2026 write `"Moon"`; a reader should compare the name without case.
 
-A reader that meets another value must warn and must not draw the tiles.
+A reader that meets another value must warn and must not draw the tiles. A writer must not make such a file: `pack` stops with an error.
 
-Two files may be drawn on one map only when both of these are true:
+Files made before 2026-12-25 may have `"lat": "geodetic"` or no `lat`: ET SPEC allowed this at that time. Their tiles are on another grid,
+up to about 0.128 degrees (about 14 km) away. A tool may still list, compare and unpack them, with a warning.
 
-- They are of the same body. WGS84 and GRS80 are both the Earth and may be mixed.
-- They use the same latitude type. The two types differ by up to about 0.128 degrees (about 14 km). On a sphere
-  (`MOON`, `MERCURY`, `VENUS`) they are the same, so there the type does not matter.
+Two files may be drawn on one map only when they are of the same body. WGS84 and GRS80 are both the Earth and may be mixed.
 
 `bounds` and `center` of the header are longitude and geodetic latitude in degrees, on that body.
 
@@ -238,7 +238,7 @@ In the 12-file form, a tile is `z = Norder, x = ix, y = iy` (ET SPEC section 6).
 - **pack**: `index.json`, `face{f}.pmtiles` and, when the catalog has `parts` (ET SPEC sections 6 and 7), every archive
   in `parts.files` become one `.equat` file. Tile bytes are copied as stored and are never recompressed. Identical
   tiles are stored once.
-  An archive that has no `healpix` section, or is on another grid, is an error. A catalog with `attributionFile` but no `attribution` is an error too.
+  An archive that has no `healpix` section, or is on another grid, is an error. So is a catalog whose `lat` is not `"authalic"`. A catalog with `attributionFile` but no `attribution` is an error too.
 - **unpack**: the reverse. The result must be a bundle that a reader of ET SPEC can use without knowing equat.
 
 What a round trip (pack, then unpack) keeps:
@@ -274,7 +274,7 @@ large faces; section 7 reads every order from `minOrder` up in parts). A writer 
 ET SPEC says that a reader starts from `index.json`. The metadata takes its place:
 
 1. Read the first 16,384 bytes; parse the header; decompress the root directory; read the metadata.
-   Check `kind`, `lat` and `ellipsoid` (section 5). Skip the bundle if one of them is unknown.
+   Check `kind`, `lat` and `ellipsoid` (section 5). Skip the bundle if `lat` is not `"authalic"`, or if one of the others is unknown.
 2. If bit `face` of the face mask is 0, or the Norder is outside MinOrder..MaxOrder, the tile does not exist.
 3. Compute the TileID, search the root directory (binary search with run lengths), follow leaf pointers.
 4. Read `length` bytes at `tile data offset + offset`; remove the tile compression if needed.
@@ -283,8 +283,9 @@ Notes for readers (not required):
 
 - Tiles are stored in TileID order when `clustered` is set, so the coarse Norders come first in the tile data.
   Reading the first part of the file ahead can save requests on a first view.
-- Some elevation encodings (for example hpxd) store a tile relative to its parent. To decode one, a reader
-  needs its ancestors; they can be requested in parallel.
+- Elevation tiles of `format: "hpxd"` (HPXD.md of ET SPEC) store heights relative to a coarser tile, `orderStep` orders up. To decode one,
+  a reader needs its ancestors up to `rootOrder`; they can be requested in parallel. A missing tile at a held order means that the
+  ancestor is good enough. The tiles are raw DEFLATE data inside, so the tile compression in the header is `none`: the decoder inflates them.
 - Some browsers queue concurrent Range requests to one URL behind their HTTP cache. In Chromium,
   `fetch` with `cache: "no-store"` avoids this.
 

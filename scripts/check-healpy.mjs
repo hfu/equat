@@ -1,9 +1,9 @@
-// Compares the numbers and the geodetic grid with the healpy values in the tests of EqualTiles (MIT). The file is read over the
+// Compares the numbers and the grid (on a sphere, as healpy has it) with the healpy values in the tests of EqualTiles (MIT). The file is read over the
 // network and is not stored here. Run `npm run build` first, then `node scripts/check-healpy.mjs`.
 import { Healpix } from "../packages/bake/dist/index.js";
 import { faceIxIyToTileId, tileIdToFaceIxIy } from "../packages/core/dist/index.js";
 
-const REV = "5a8ebc6a13c66d0b533c3fcf82ba0f2f6fa0bc75";
+const REV = "e67760cc306ae1c80fb1521f84cfbff95370380e";
 const r = await fetch(`https://raw.githubusercontent.com/kenjiyoshidahome2026-bit/equaltiles/${REV}/tests/fixtures/healpix-healpy.json`);
 if (!r.ok) throw new Error(`HTTP ${r.status}`);
 const fx = await r.json(), hp = new Healpix("geodetic");

@@ -39,6 +39,9 @@ describe("healpix", () => {
       expect(worst).toBeLessThan(1e-9);
     });
   }
+  it("bake makes nothing on another latitude", async () => {
+    await expect(bake({ source: "none", output: "none.equat", bboxes: [[0, 0, 1, 1]], orders: [1], lat: "geodetic" as "authalic" })).rejects.toThrow(/"geodetic" is not EqualTiles/);
+  });
   it("authalic latitude of 45 degrees is a little less than 45 (WGS84)", () => {
     const hp = new Healpix("authalic");
     const phi = Math.asin(hp.zOf(45)) * 180 / Math.PI;

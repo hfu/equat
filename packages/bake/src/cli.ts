@@ -4,7 +4,7 @@ import { checkBundle } from "./check.js";
 import type { BBox } from "./healpix.js";
 
 export const BAKE_USAGE = `  equat bake <source> -o <file.equat> --bbox w,s,e,n[;w,s,e,n] --orders 11-14
-             [--z-offset 2] [--max-z N] [--split-order P | --chunk-tiles N [--chunk-bytes MiB]] [--ellipsoid WGS84|GRS80] [--source-format mvt|mlt] [--lat authalic|geodetic] [--extent 4096]
+             [--z-offset 2] [--max-z N] [--split-order P | --chunk-tiles N [--chunk-bytes MiB]] [--ellipsoid WGS84|GRS80] [--source-format mvt|mlt] [--extent 4096]
              [--concurrency 6] [--cache <dir>] [--write-empty] [--stats <stats.json>]
              [--error-layer BldA] [--whole-layers BldA,building,buildings] [--attribution <text>] [--tmp-dir <dir>] [--memory <MiB>]
              Features of --whole-layers are not cut (buildings, ET SPEC 5); --whole-layers , cuts everything.
@@ -43,7 +43,7 @@ export async function bakeMain(cmd: string, args: string[]): Promise<number> {
       source: pos[0], output: str("o")!, bboxes: boxes(str("bbox")!), orders: orders(str("orders")!),
       zOffset: str("z-offset") ? Number(str("z-offset")) : undefined, maxZ: str("max-z") ? Number(str("max-z")) : undefined, splitOrder: str("split-order") ? Number(str("split-order")) : undefined, chunkTiles: str("chunk-tiles") ? Number(str("chunk-tiles")) : undefined, chunkBytes: str("chunk-bytes") ? Number(str("chunk-bytes")) * 1048576 : undefined,
       sourceFormat: str("source-format") as "mvt" | "mlt" | undefined,
-      lat: str("lat") as "authalic" | "geodetic" | undefined, ellipsoid: str("ellipsoid") as "WGS84" | "GRS80" | undefined,
+      lat: str("lat") as "authalic" | undefined, ellipsoid: str("ellipsoid") as "WGS84" | "GRS80" | undefined,
       extent: str("extent") ? Number(str("extent")) : undefined,
       concurrency: str("concurrency") ? Number(str("concurrency")) : undefined,
       cacheDir: str("cache"), tmpDir: str("tmp-dir"), memory: str("memory") ? Number(str("memory")) * 1048576 : undefined,

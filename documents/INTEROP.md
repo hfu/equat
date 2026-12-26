@@ -1,10 +1,10 @@
 # equat and the EqualTiles specification
 
 This page compares equat with the [EqualTiles specification](https://github.com/kenjiyoshidahome2026-bit/equaltiles/blob/main/SPEC.md)
-("ET SPEC"), section by section, as of its commit `e67760c` (2026-12-25). It says what works, what does not work yet,
+("ET SPEC"), section by section, as of its commit `0d4c923` (2026-12-25). It says what works, what does not work yet,
 and how each point was checked. ET SPEC belongs to Kenji Yoshida; the rules are only named here, not copied.
 
-Checked on 2026-12-25 with equat `5e23c9f` against ET SPEC `5a8ebc6`, updated with each fix since, and with the changes of ET SPEC up to `e67760c` (D32). Numbers such as **I1** point to the plan in
+Checked on 2026-12-25 with equat `5e23c9f` against ET SPEC `5a8ebc6`, updated with each fix since, and with the changes of ET SPEC up to `0d4c923` (D32, D34). Numbers such as **I1** point to the plan in
 [notes/interop-plan-2026-12-25.md](notes/interop-plan-2026-12-25.md) (Japanese).
 
 - **yes**: done, with a check
@@ -74,6 +74,8 @@ Mercury, Venus), each with the archive metadata of its face 0 and one dummy tile
 | Unknown `kind` is skipped | yes | The reader warns and `usable` is false; `addEquatBundle` throws |
 | `faces` entries have `face` and `file` | yes | `bake` writes both; the reader adds `file` for older files |
 | `minOrder`, `maxOrder` are right | yes | `pack` writes the orders of the tiles, and warns |
+| `overview`: coarse orders made later, land and water only | copied | `check` looks that these orders have tiles, are coarser than `from`, and hold only polygons (of `overview.layers`, when given). Face 10 of the published OpenStreetMap bundle passes |
+| `levels.step`: only every N-th order is held | copied | Not in ET SPEC; the published OpenStreetMap catalogs use it. `check` compares it with the orders of the tiles: face 10 of the base map (step 2), face 6 of the places (step 4) and Tahiti pass. Without `step`, an order without tiles is a note. `bake` makes every order. Viewers have to act on it |
 | Files beside `index.json` | partly | Not packed. `pack` warns about `attributionFile`, and stops if there is no `attribution` |
 | `replaces`, `covers`, `zUnit` | copied | A viewer has to act on them |
 | `parts` | yes | Read by `pack`, never written to a `.equat` file |
@@ -103,3 +105,9 @@ These were met while comparing. They are notes, not requests. They were sent on 
 4. **Parts.** What may a face without parts hold from `minOrder` up? Do `faces[].tiles` and `bytes` count parts? (See issue 19 of this repository.)
 5. **Files beside the catalog.** `attributionFile` is used but not described.
 6. **Building of several footprints.** Is it one building with one representative point, or several?
+
+Met later, and not sent:
+
+7. **`levels.step`.** The published vector catalogs use it, and the reference reader reads it, but section 7 does not describe it.
+8. **`faces[].tiles`.** In the published OpenStreetMap catalog the numbers of the faces do not count the tiles of the later overview
+   orders (8 to 17 tiles a face); `tiles` at the top does.

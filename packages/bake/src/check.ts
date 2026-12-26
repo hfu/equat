@@ -91,16 +91,17 @@ async function openDir(dir: string): Promise<Opened> {
 type Side = "E" | "W" | "N" | "S";
 /** What one tile says about its edges, by layer and kind: every point on a side, and the points where something was cut. */
 interface Edges { on: Map<string, Set<number>>; cuts: [string, Side, number][] }
-interface Look { edges: Edges; layers: string[]; badTrees: number; polygons: number; clockwise: number; outside: number; badExtent: string[] }
+interface Look { edges: Edges; layers: string[]; notPolygons: number; badTrees: number; polygons: number; clockwise: number; outside: number; badExtent: string[] }
 
 function look(bytes: Uint8Array, format: "mvt" | "mlt", whole: Set<string>): Look {
-  const r: Look = { edges: { on: new Map(), cuts: [] }, layers: [], badTrees: 0, polygons: 0, clockwise: 0, outside: 0, badExtent: [] };
+  const r: Look = { edges: { on: new Map(), cuts: [] }, layers: [], notPolygons: 0, badTrees: 0, polygons: 0, clockwise: 0, outside: 0, badExtent: [] };
   for (const l of decodeSourceTile(bytes, format)) {
     r.layers.push(l.name);
     const E = l.extent, want = l.name === "buildings3d" ? 16384 : 4096;
     if (E !== want) r.badExtent.push(`${l.name} ${E}`);
     for (const f of l.features) {
       const closed = f.kind === "polygon";
+      if (!closed) r.notPolygons++;
       // section 5: points, and one ground height for each of them when there is `ground`
       if (l.name === "trees" && (f.kind !== "point" || (f.props.ground !== undefined && String(f.props.ground).split(",").length !== f.parts.flat().length))) r.badTrees++;
       if (closed && l.name !== "buildings3d") {
@@ -177,6 +178,32 @@ export async function checkBundle(input: string, opt: CheckOptions = {}): Promis
     const listed = (ix.faces ?? []) as any[], faces = [...perFace.keys()].sort((x, y) => x - y);
     check("faces", listed.every((f) => f.file === `face${f.face}.pmtiles`) && (ix.parts ? listed.every((f) => perFace.has(f.face)) : listed.map((f) => f.face).sort((x, y) => x - y).join() === faces.join()), `tiles on ${faces.join(",")}, catalog ${listed.map((f) => f.face).join(",")}`);
 
+    // with `parts`, ET SPEC does not say whether these numbers count them
+    const miscounted = ix.parts ? [] : listed.filter((f) => f.tiles !== undefined && f.tiles !== (perFace.get(f.face) ?? 0));
+    if (miscounted.length) note("faces", `another number of tiles than the catalog says on ${miscounted.map((f) => `face ${f.face} (${perFace.get(f.face) ?? 0}, not ${f.tiles})`).join(", ")}`);
+
+    // orders that a vector bundle holds. ET SPEC does not describe `levels`; the published catalogs use it, and without it a gap is not explained
+    const held = [...has].sort((x, y) => x - y), first = ix.minOrder ?? lo, last = ix.maxOrder ?? hi;
+    if (vector && ix.levels?.step !== undefined) {
+      const step = ix.levels.step, stepOk = Number.isInteger(step) && step > 0;
+      const said: number[] = [];
+      if (stepOk) for (let o = first; o <= last; o += step) said.push(o);
+      const extra = held.filter((o) => !said.includes(o)), empty = said.filter((o) => !has.has(o));
+      check("levels", stepOk && !extra.length && !empty.length, stepOk
+        ? `step ${step} from order ${first}, tiles at orders ${held.join(",")}${extra.length ? `; a reader does not look at ${extra.join(",")}` : ""}${empty.length ? `; no tiles at ${empty.join(",")}` : ""}`
+        : `step is ${JSON.stringify(step)}, not a whole number above 0`);
+    } else if (vector) {
+      const gaps: number[] = [];
+      for (let o = first; o <= last; o++) if (!has.has(o)) gaps.push(o);
+      if (gaps.length) note("levels", `no tiles at orders ${gaps.join(",")}, and the catalog has no levels.step: a viewer may look there and show nothing`);
+    }
+    // section 7, `overview`
+    const ov = vector ? ix.overview ?? undefined : undefined, ovOrders = new Set<number>(Array.isArray(ov?.orders) ? ov.orders : []);
+    if (ov !== undefined) {
+      const ok = ovOrders.size > 0 && Number.isInteger(ov.from) && has.has(ov.from) && [...ovOrders].every((o) => has.has(o) && o < ov.from);
+      check("overview", ok, `orders ${JSON.stringify(ov.orders)} made from ${JSON.stringify(ov.from)}${ok ? "" : ": the orders must have tiles and be coarser than `from`, and `from` must have tiles"}`);
+    }
+
     // HPXD.md
     if (ix.kind === "raster-dem" && ix.format === "hpxd") {
       const root = ix.rootOrder ?? ix.minOrder ?? lo, step = ix.orderStep ?? 1;
@@ -218,7 +245,7 @@ export async function checkBundle(input: string, opt: CheckOptions = {}): Promis
         }
         return p;
       };
-      let n = 0, seen = 0, undecodable = 0, polygons = 0, clockwise = 0, outside = 0, badTrees = 0, cuts = 0, near = 0, alone = 0;
+      let n = 0, seen = 0, undecodable = 0, polygons = 0, clockwise = 0, outside = 0, badTrees = 0, ovSeen = 0, ovBad = 0, cuts = 0, near = 0, alone = 0;
       const layers = new Set<string>(), extents = new Set<string>();
       for await (const c of b.cells()) {
         if (n++ % every) continue;
@@ -227,6 +254,7 @@ export async function checkBundle(input: string, opt: CheckOptions = {}): Promis
         if (!t || t === "bad") { undecodable++; continue; }
         polygons += t.polygons; clockwise += t.clockwise; outside += t.outside; badTrees += t.badTrees;
         for (const l of t.layers) layers.add(l);
+        if (ovOrders.has(c.order)) { ovSeen++; if (t.notPolygons || (Array.isArray(ov.layers) && t.layers.some((l) => !ov.layers.includes(l)))) ovBad++; }
         for (const e of t.badExtent) extents.add(e);
         const size = 2 ** c.order;
         for (const [side, other, dx, dy] of [["E", "W", 1, 0], ["N", "S", 0, 1]] as const) {
@@ -246,6 +274,7 @@ export async function checkBundle(input: string, opt: CheckOptions = {}): Promis
       check("decode", !undecodable, `${undecodable} tiles cannot be decoded`);
       check("layer-extent", !extents.size, extents.size ? [...extents].join(", ") : "4096 (buildings3d 16384)");
       if (layers.has("trees")) check("trees", !badTrees, `${badTrees} features are not points, or \`ground\` does not have one value per point`);
+      if (ovSeen) check("overview-tiles", !ovBad, `${ovBad} of ${ovSeen} hold more than polygons${Array.isArray(ov.layers) ? ` of ${ov.layers.join(",")}` : ""}`);
       check("winding", !clockwise, `${clockwise} of ${polygons} polygons have a clockwise outer ring`);
       check("range", !outside, `${outside} points outside the tile, without ${[...whole].join(",")}`);
       const off = near + alone;

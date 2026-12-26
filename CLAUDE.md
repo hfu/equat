@@ -55,3 +55,4 @@ npm install && npm run build && npm test
 - [x] 全国 bake の準備、`parts` への対応(2026-12-24): D17〜D21。
 - [x] EqualTiles SPEC `5a8ebc6` との相互運用(2026-12-25〜): 照合は `documents/INTEROP.md`、計画は `documents/notes/interop-plan-2026-12-25.md`(D22)。文書、I1(D23)、I4〜I10(D24)は済み。I2 も済み(D25)。I11 は今の形を保つと決定。I3 も済み(D27)。I12 は `equat check`(D28)。I13 も済み(D29)。計画の項目はすべて終わった。
 - [x] EqualTiles SPEC `e67760c` への追従(2026-12-25): `lat` は `authalic` だけ。`check` に `hpxd` と `trees`(D32)。
+- [x] EqualTiles SPEC `0d4c923` への追従(2026-12-27): `check` に `levels.step` と `overview`(D34)。

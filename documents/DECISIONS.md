@@ -428,3 +428,15 @@ mix の全国 bake(macOS、Node 26.15.1)は、出力と stats を書いた後、
   - 新しい A は `equat check` に合格(昭和基地は全 70 タイル、北海道は 1,194,715 のうち 1,500 タイルの中身と、全タイルの数と order)。
   - bvmapet の公開ページ(libre と ortho、4 地域)が A を描くのを見て(hfu/bvmapet#3)、古いカタログを外した(hfu/bvmapet#4)後に消した。
   - 控えは hfu の Mac にあり、stars の記録と SHA-256 が一致。stars の報告では、slate にもある。
+
+## D34 order を飛ばした束の検査と、EqualTiles SPEC `0d4c923` への追従(2026-12-27、hfu の指示)
+
+- ET SPEC `e67760c` → `0d4c923` の変更を照合した。形式の変更は `overview`(後から作った粗い order の宣言)だけ。ほかは参照実装の説明と、樹木の表示の文言。HPXD.md は実装の説明だけ。
+- `equat check` に加えたもの:
+  - `levels`: `levels.step` があるとき、宣言した order とタイルのある order が一致するか。余分(読まれない)、不足(空白になる)、正の整数でない `step` は不合格。
+  - `levels.step` が無くて途中の order にタイルが無いときは、注意にとどめる。ET SPEC に規則が無く、元データに無いだけのこともあるため。
+  - `overview` と `overview-tiles`: 挙げた order にタイルがあり、`from` より粗く、ポリゴンだけを持つか。
+  - `faces[].tiles` と実際の数の違いは注意にとどめる(参考値なので)。
+- `levels` は ET SPEC にまだ無い。公開カタログの使い方に従い、SPEC 5 章にそう断って書いた。EqualTiles への追記の提案は、hfu の判断で今はしない(2026-12-25)。
+- 実データ: 公開の OSM 束の面 10(8,999 タイル)と地名の面 6(6,383 タイル)、タヒチで合格。OSM の `faces[].tiles` は、後付けの order 0 と 2 の分(面ごとに 8〜17 枚)だけ少ない。全体の `tiles` は正しい。
+- `bake` は今までどおり全 order を作る。飛ばす機能は、ビューア(`dwg7/maplibre-gl-equaltiles` の PR 11)が対応してから考える。

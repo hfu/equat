@@ -7,7 +7,7 @@ This text is released under CC0-1.0.
 
 equat packs the tiles of one EqualTiles bundle into **one file** (extension `.equat`).
 The file layout follows PMTiles v3 (Protomaps). Tile coordinates and tile contents follow the
-EqualTiles specification (called "ET SPEC" below; section numbers refer to its 0.1 draft, as of commit `e67760c`, 2026-12-25).
+EqualTiles specification (called "ET SPEC" below; section numbers refer to its 0.1 draft, as of commit `0d4c923`, 2026-12-25).
 This document does not change what is inside a tile. Where the two disagree, ET SPEC is right.
 
 [INTEROP.md](INTEROP.md) lists every rule of ET SPEC, where it is met here, and what the code of this repository
@@ -163,6 +163,8 @@ What a reader must know before it uses a tile:
 | `lat` | not an EqualTiles bundle | The grid (below) |
 | `ellipsoid` | `WGS84` | The grid (below) |
 | `zUnit` | 0.01 | Metres per unit of z in 3D meshes |
+| `levels.step` | 1 | Vector tiles: the bundle holds only every `step`-th order (below) |
+| `overview` | | Vector tiles: which coarse orders hold only land and water polygons (ET SPEC section 7) |
 | `replaces`, `covers` | | How the bundle sits on top of another one |
 
 ### Kind
@@ -172,6 +174,13 @@ bundle whose `kind` it does not know. It must not guess from `format` or from th
 bundle has the format `mlt` too, and the published `hpxd` elevation bundles have tile type 0 (unknown).
 
 `pack`, `unpack` and `verify` copy tiles without looking inside, so they work for every `kind`, known or not.
+
+### Orders that are left out
+
+A vector bundle with `"levels": { "step": N }` holds the orders `minOrder`, `minOrder + N`, ... up to `maxOrder`, and no others.
+ET SPEC does not describe `levels` yet; this is how the published catalogs use it. A viewer that needs an order between them
+uses the next coarser one that is held. A writer that leaves out orders must write `levels.step`, because a reader cannot tell
+an order that was left out from a place without data. Elevation bundles say the same with `rootOrder` and `orderStep` (HPXD.md of ET SPEC).
 
 ### Latitude and ellipsoid
 

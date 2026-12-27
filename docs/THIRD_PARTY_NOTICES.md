@@ -2,7 +2,7 @@
 
 The built file `demo.js` (and `vendor/`) contain the libraries below. Their licenses are not CC0.
 
-- maplibre-gl-equaltiles (Unlicense) by yuiseki, https://github.com/dwg7/maplibre-gl-equaltiles, commit 3d470bd (source bundled into demo.js)
+- maplibre-gl-equaltiles (Unlicense) by yuiseki, https://github.com/dwg7/maplibre-gl-equaltiles, commit e950501 (source bundled into demo.js)
 
 ## maplibre-gl 6.23.0 (BSD-3-Clause)
 

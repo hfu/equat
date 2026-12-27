@@ -440,3 +440,8 @@ mix の全国 bake(macOS、Node 26.15.1)は、出力と stats を書いた後、
 - `levels` は ET SPEC にまだ無い。公開カタログの使い方に従い、SPEC 5 章にそう断って書いた。EqualTiles への追記の提案は、hfu の判断で今はしない(2026-12-25)。
 - 実データ: 公開の OSM 束の面 10(8,999 タイル)と地名の面 6(6,383 タイル)、タヒチで合格。OSM の `faces[].tiles` は、後付けの order 0 と 2 の分(面ごとに 8〜17 枚)だけ少ない。全体の `tiles` は正しい。
 - `bake` は今までどおり全 order を作る。飛ばす機能は、ビューア(`dwg7/maplibre-gl-equaltiles` の PR 11)が対応してから考える。
+
+## D35 プラグインを `e950501` に更新(2026-12-27)
+
+- maplibre-gl-equaltiles を `3d470bd` → `e950501` に。`levels.step` のある束は持っている order だけを読む(dwg7 の PR 11)。極に頂点のある線とポリゴンの修正(PR 12)。ライセンスは Unlicense のまま。
+- D34 の「`bake` で order を飛ばすのはビューアの対応後」の前提は満たされた。`bake` の機能追加は、頼まれたときに行う。

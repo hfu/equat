@@ -75,7 +75,7 @@ Mercury, Venus), each with the archive metadata of its face 0 and one dummy tile
 | `faces` entries have `face` and `file` | yes | `bake` writes both; the reader adds `file` for older files |
 | `minOrder`, `maxOrder` are right | yes | `pack` writes the orders of the tiles, and warns |
 | `overview`: coarse orders made later, land and water only | copied | `check` looks that these orders have tiles, are coarser than `from`, and hold only polygons (of `overview.layers`, when given). Face 10 of the published OpenStreetMap bundle passes |
-| `levels.step`: only every N-th order is held | copied | Not in ET SPEC; the published OpenStreetMap catalogs use it. `check` compares it with the orders of the tiles: face 10 of the base map (step 2), face 6 of the places (step 4) and Tahiti pass. Without `step`, an order without tiles is a note. `bake` makes every order. Viewers have to act on it |
+| `levels.step`: only every N-th order is held | copied | Not in ET SPEC; the published OpenStreetMap catalogs use it. `check` compares it with the orders of the tiles: face 10 of the base map (step 2), face 6 of the places (step 4) and Tahiti pass. Without `step`, an order without tiles is a note. `bake` makes every order. Viewers have to act on it; maplibre-gl-equaltiles does since commit `e950501` |
 | Files beside `index.json` | partly | Not packed. `pack` warns about `attributionFile`, and stops if there is no `attribution` |
 | `replaces`, `covers`, `zUnit` | copied | A viewer has to act on them |
 | `parts` | yes | Read by `pack`, never written to a `.equat` file |

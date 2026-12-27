@@ -36,7 +36,7 @@ for (const f of fs.readdirSync(path.join(ml, "dist"))) {
 // Libraries bundled into demo.js: keep their copyright notices.
 const pkgs = ["maplibre-gl", "pmtiles", "pbf", "@mapbox/vector-tile", "@maplibre/mlt"];
 let notice = "# Third-party notices\n\nThe built file `demo.js` (and `vendor/`) contain the libraries below. Their licenses are not CC0.\n\n" +
-  "- maplibre-gl-equaltiles (Unlicense) by yuiseki, https://github.com/dwg7/maplibre-gl-equaltiles, commit 3d470bd (source bundled into demo.js)\n\n";
+  "- maplibre-gl-equaltiles (Unlicense) by yuiseki, https://github.com/dwg7/maplibre-gl-equaltiles, commit e950501 (source bundled into demo.js)\n\n";
 for (const p of pkgs) {
   const d = path.join(root, "node_modules", p);
   const pj = JSON.parse(fs.readFileSync(path.join(d, "package.json"), "utf8"));

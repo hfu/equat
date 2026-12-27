@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fetch maplibre-gl-equaltiles (Unlicense, by yuiseki, now in dwg7) at a pinned commit into .cache/. It is not on npm.
 set -e
-REV=3d470bd307bc367d0d0bd79f17be45dc6a2d623c
+REV=e950501548bd7313a3649a21c21496c713e75277
 DIR=.cache/maplibre-gl-equaltiles
 if [ ! -d "$DIR/.git" ]; then
   git clone -q https://github.com/dwg7/maplibre-gl-equaltiles.git "$DIR"
